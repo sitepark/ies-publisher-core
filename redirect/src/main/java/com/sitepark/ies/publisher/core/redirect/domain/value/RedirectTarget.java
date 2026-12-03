@@ -11,6 +11,9 @@ import org.jspecify.annotations.Nullable;
  */
 public record RedirectTarget(@Nullable String articleId, @Nullable String url) {
 
+  /** The longest free URL the storage can hold. */
+  public static final int MAX_URL_LENGTH = 2048;
+
   /**
    * Validates that exactly one of article and URL is set and not blank.
    *
@@ -27,6 +30,10 @@ public record RedirectTarget(@Nullable String articleId, @Nullable String url) {
     }
     if (url != null && url.isBlank()) {
       throw new IllegalArgumentException("URL must not be blank");
+    }
+    if (url != null && url.length() > MAX_URL_LENGTH) {
+      throw new IllegalArgumentException(
+          "URL must not be longer than " + MAX_URL_LENGTH + " characters");
     }
   }
 
