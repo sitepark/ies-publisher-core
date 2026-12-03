@@ -115,6 +115,18 @@ public record RedirectRule(
   }
 
   /**
+   * Returns whether the rule is active and its own validity contains the given time.
+   *
+   * @param at the time to check
+   * @return {@code true} if the rule is active and valid at that time
+   */
+  public boolean isValidAt(Instant at) {
+    return this.active
+        && (this.validFrom == null || !at.isBefore(this.validFrom))
+        && (this.validUntil == null || at.isBefore(this.validUntil));
+  }
+
+  /**
    * Returns a copy of this rule that is no longer in use.
    *
    * @param since the time of the deactivation
