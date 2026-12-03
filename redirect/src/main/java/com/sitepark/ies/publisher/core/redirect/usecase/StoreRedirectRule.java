@@ -1,7 +1,6 @@
 package com.sitepark.ies.publisher.core.redirect.usecase;
 
 import com.sitepark.ies.publisher.core.redirect.domain.entity.RedirectRule;
-import com.sitepark.ies.publisher.core.redirect.domain.exception.AccessDeniedException;
 import com.sitepark.ies.publisher.core.redirect.domain.exception.InvalidRedirectRuleException;
 import com.sitepark.ies.publisher.core.redirect.domain.exception.RedirectNotFoundException;
 import com.sitepark.ies.publisher.core.redirect.domain.exception.RedirectRuleCollisionException;
@@ -11,6 +10,7 @@ import com.sitepark.ies.publisher.core.redirect.port.AccessControl;
 import com.sitepark.ies.publisher.core.redirect.port.RedirectGroupRepository;
 import com.sitepark.ies.publisher.core.redirect.port.RedirectRuleRepository;
 import com.sitepark.ies.publisher.core.redirect.port.SiteRepository;
+import com.sitepark.ies.sharedkernel.security.AccessDeniedException;
 import jakarta.inject.Inject;
 import java.time.Instant;
 import java.util.List;
