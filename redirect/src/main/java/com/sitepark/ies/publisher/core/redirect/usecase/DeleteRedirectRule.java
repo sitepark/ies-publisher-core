@@ -3,6 +3,7 @@ package com.sitepark.ies.publisher.core.redirect.usecase;
 import com.sitepark.ies.publisher.core.redirect.domain.entity.RedirectRule;
 import com.sitepark.ies.publisher.core.redirect.domain.exception.RedirectNotFoundException;
 import com.sitepark.ies.publisher.core.redirect.port.AccessControl;
+import com.sitepark.ies.publisher.core.redirect.port.RedirectPublisher;
 import com.sitepark.ies.publisher.core.redirect.port.RedirectRuleRepository;
 import com.sitepark.ies.sharedkernel.security.AccessDeniedException;
 import jakarta.inject.Inject;
@@ -11,6 +12,7 @@ import jakarta.inject.Inject;
 public class DeleteRedirectRule {
 
   private final AccessControl accessControl;
+  private final RedirectPublisher publisher;
   private final RedirectRuleRepository ruleRepository;
 
   /**
@@ -20,7 +22,11 @@ public class DeleteRedirectRule {
    * @param ruleRepository loads and deletes the rule
    */
   @Inject
-  public DeleteRedirectRule(AccessControl accessControl, RedirectRuleRepository ruleRepository) {
+  public DeleteRedirectRule(
+      AccessControl accessControl,
+      RedirectRuleRepository ruleRepository,
+      RedirectPublisher publisher) {
+    this.publisher = publisher;
     this.accessControl = accessControl;
     this.ruleRepository = ruleRepository;
   }
@@ -41,5 +47,6 @@ public class DeleteRedirectRule {
       throw new AccessDeniedException("Not allowed to manage the redirects of the site");
     }
     this.ruleRepository.remove(id);
+    this.publisher.republish(rule.siteId());
   }
 }

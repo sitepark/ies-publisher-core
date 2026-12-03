@@ -5,6 +5,7 @@ import com.sitepark.ies.publisher.core.redirect.domain.exception.InvalidRedirect
 import com.sitepark.ies.publisher.core.redirect.domain.exception.RedirectNotFoundException;
 import com.sitepark.ies.publisher.core.redirect.port.AccessControl;
 import com.sitepark.ies.publisher.core.redirect.port.RedirectGroupRepository;
+import com.sitepark.ies.publisher.core.redirect.port.RedirectPublisher;
 import com.sitepark.ies.publisher.core.redirect.port.SiteRepository;
 import com.sitepark.ies.sharedkernel.security.AccessDeniedException;
 import jakarta.inject.Inject;
@@ -13,6 +14,7 @@ import jakarta.inject.Inject;
 public class StoreRedirectGroup {
 
   private final AccessControl accessControl;
+  private final RedirectPublisher publisher;
   private final SiteRepository siteRepository;
   private final RedirectGroupRepository groupRepository;
 
@@ -27,7 +29,9 @@ public class StoreRedirectGroup {
   public StoreRedirectGroup(
       AccessControl accessControl,
       SiteRepository siteRepository,
-      RedirectGroupRepository groupRepository) {
+      RedirectGroupRepository groupRepository,
+      RedirectPublisher publisher) {
+    this.publisher = publisher;
     this.accessControl = accessControl;
     this.siteRepository = siteRepository;
     this.groupRepository = groupRepository;
@@ -61,6 +65,7 @@ public class StoreRedirectGroup {
       throw new InvalidRedirectRuleException("The site of a group cannot be changed");
     }
     this.groupRepository.update(group);
+    this.publisher.republish(group.siteId());
     return id;
   }
 }

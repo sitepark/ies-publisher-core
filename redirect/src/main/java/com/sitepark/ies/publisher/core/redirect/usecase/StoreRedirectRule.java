@@ -8,6 +8,7 @@ import com.sitepark.ies.publisher.core.redirect.domain.exception.RedirectRuleCon
 import com.sitepark.ies.publisher.core.redirect.domain.value.RedirectMatchType;
 import com.sitepark.ies.publisher.core.redirect.port.AccessControl;
 import com.sitepark.ies.publisher.core.redirect.port.RedirectGroupRepository;
+import com.sitepark.ies.publisher.core.redirect.port.RedirectPublisher;
 import com.sitepark.ies.publisher.core.redirect.port.RedirectRuleRepository;
 import com.sitepark.ies.publisher.core.redirect.port.SiteRepository;
 import com.sitepark.ies.sharedkernel.security.AccessDeniedException;
@@ -24,6 +25,7 @@ import java.util.Objects;
 public class StoreRedirectRule {
 
   private final AccessControl accessControl;
+  private final RedirectPublisher publisher;
   private final SiteRepository siteRepository;
   private final RedirectRuleRepository ruleRepository;
   private final RedirectGroupRepository groupRepository;
@@ -41,7 +43,9 @@ public class StoreRedirectRule {
       AccessControl accessControl,
       SiteRepository siteRepository,
       RedirectRuleRepository ruleRepository,
-      RedirectGroupRepository groupRepository) {
+      RedirectGroupRepository groupRepository,
+      RedirectPublisher publisher) {
+    this.publisher = publisher;
     this.accessControl = accessControl;
     this.siteRepository = siteRepository;
     this.ruleRepository = ruleRepository;
@@ -76,12 +80,15 @@ public class StoreRedirectRule {
     }
 
     if (existing == null) {
-      return this.ruleRepository.create(rule);
+      String id = this.ruleRepository.create(rule);
+      this.publisher.republish(rule.siteId());
+      return id;
     }
     if (!this.ruleRepository.update(rule)) {
       throw new RedirectRuleConflictException(
           "The redirect rule " + rule.id() + " was changed by someone else");
     }
+    this.publisher.republish(rule.siteId());
     return Objects.requireNonNull(ruleId);
   }
 
