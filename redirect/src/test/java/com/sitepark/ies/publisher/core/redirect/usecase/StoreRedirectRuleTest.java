@@ -19,6 +19,7 @@ import com.sitepark.ies.publisher.core.redirect.domain.value.RedirectStatus;
 import com.sitepark.ies.publisher.core.redirect.domain.value.RedirectTarget;
 import com.sitepark.ies.publisher.core.redirect.port.AccessControl;
 import com.sitepark.ies.publisher.core.redirect.port.RedirectGroupRepository;
+import com.sitepark.ies.publisher.core.redirect.port.RedirectPublisher;
 import com.sitepark.ies.publisher.core.redirect.port.RedirectRuleRepository;
 import com.sitepark.ies.publisher.core.redirect.port.SiteRepository;
 import com.sitepark.ies.sharedkernel.security.AccessDeniedException;
@@ -34,6 +35,7 @@ class StoreRedirectRuleTest {
   private SiteRepository siteRepository;
   private RedirectRuleRepository ruleRepository;
   private RedirectGroupRepository groupRepository;
+  private RedirectPublisher publisher;
   private StoreRedirectRule useCase;
 
   @BeforeEach
@@ -42,11 +44,16 @@ class StoreRedirectRuleTest {
     this.siteRepository = mock();
     this.ruleRepository = mock();
     this.groupRepository = mock();
+    this.publisher = mock();
     when(this.accessControl.isAllowManageRedirects("1")).thenReturn(true);
     when(this.siteRepository.exists("1")).thenReturn(true);
     this.useCase =
         new StoreRedirectRule(
-            this.accessControl, this.siteRepository, this.ruleRepository, this.groupRepository);
+            this.accessControl,
+            this.siteRepository,
+            this.ruleRepository,
+            this.groupRepository,
+            this.publisher);
   }
 
   private static RedirectRule.Builder rule() {
@@ -58,11 +65,13 @@ class StoreRedirectRuleTest {
   }
 
   @Test
+  @SuppressWarnings("PMD.UnitTestContainsTooManyAsserts")
   void testCreate() {
     RedirectRule rule = rule().build();
     when(this.ruleRepository.create(rule)).thenReturn("7");
 
     assertThat(this.useCase.store(rule, false)).as("identifier").isEqualTo("7");
+    verify(this.publisher).republish("1");
   }
 
   @Test

@@ -16,6 +16,7 @@ import com.sitepark.ies.publisher.core.redirect.domain.exception.RedirectNotFoun
 import com.sitepark.ies.publisher.core.redirect.domain.value.RedirectTarget;
 import com.sitepark.ies.publisher.core.redirect.port.AccessControl;
 import com.sitepark.ies.publisher.core.redirect.port.RedirectGroupRepository;
+import com.sitepark.ies.publisher.core.redirect.port.RedirectPublisher;
 import com.sitepark.ies.publisher.core.redirect.port.RedirectRuleRepository;
 import com.sitepark.ies.publisher.core.redirect.port.SiteRepository;
 import com.sitepark.ies.sharedkernel.security.AccessDeniedException;
@@ -29,6 +30,7 @@ class RedirectRuleLifecycleTest {
   private SiteRepository siteRepository;
   private RedirectRuleRepository ruleRepository;
   private RedirectGroupRepository groupRepository;
+  private RedirectPublisher publisher;
 
   private static RedirectRule rule(boolean active) {
     return RedirectRule.builder()
@@ -50,32 +52,40 @@ class RedirectRuleLifecycleTest {
     this.siteRepository = mock();
     this.ruleRepository = mock();
     this.groupRepository = mock();
+    this.publisher = mock();
     when(this.accessControl.isAllowManageRedirects("1")).thenReturn(true);
     when(this.siteRepository.exists("1")).thenReturn(true);
   }
 
   @Test
+  @SuppressWarnings("PMD.UnitTestContainsTooManyAsserts")
   void testDeactivate() {
     when(this.ruleRepository.get("5")).thenReturn(Optional.of(rule(true)));
 
-    new DeactivateRedirectRule(this.accessControl, this.ruleRepository).deactivate("5");
+    new DeactivateRedirectRule(this.accessControl, this.ruleRepository, this.publisher)
+        .deactivate("5");
 
     verify(this.ruleRepository).deactivate(eq("5"), any());
+    verify(this.publisher).republish("1");
   }
 
   @Test
+  @SuppressWarnings("PMD.UnitTestContainsTooManyAsserts")
   void testDeactivateKeepsAnInactiveRuleAsItIs() {
     when(this.ruleRepository.get("5")).thenReturn(Optional.of(rule(false)));
 
-    new DeactivateRedirectRule(this.accessControl, this.ruleRepository).deactivate("5");
+    new DeactivateRedirectRule(this.accessControl, this.ruleRepository, this.publisher)
+        .deactivate("5");
 
     verify(this.ruleRepository, never()).deactivate(any(), any());
+    verify(this.publisher, never()).republish(any());
   }
 
   @Test
   void testDeactivateUnknownRule() {
     when(this.ruleRepository.get("5")).thenReturn(Optional.empty());
-    var useCase = new DeactivateRedirectRule(this.accessControl, this.ruleRepository);
+    var useCase =
+        new DeactivateRedirectRule(this.accessControl, this.ruleRepository, this.publisher);
 
     assertThatThrownBy(() -> useCase.deactivate("5"))
         .as("unknown rule")
@@ -86,7 +96,8 @@ class RedirectRuleLifecycleTest {
   void testDeactivateAccessDenied() {
     when(this.accessControl.isAllowManageRedirects("1")).thenReturn(false);
     when(this.ruleRepository.get("5")).thenReturn(Optional.of(rule(true)));
-    var useCase = new DeactivateRedirectRule(this.accessControl, this.ruleRepository);
+    var useCase =
+        new DeactivateRedirectRule(this.accessControl, this.ruleRepository, this.publisher);
 
     assertThatThrownBy(() -> useCase.deactivate("5"))
         .as("not allowed")
@@ -94,12 +105,14 @@ class RedirectRuleLifecycleTest {
   }
 
   @Test
+  @SuppressWarnings("PMD.UnitTestContainsTooManyAsserts")
   void testDelete() {
     when(this.ruleRepository.get("5")).thenReturn(Optional.of(rule(true)));
 
-    new DeleteRedirectRule(this.accessControl, this.ruleRepository).delete("5");
+    new DeleteRedirectRule(this.accessControl, this.ruleRepository, this.publisher).delete("5");
 
     verify(this.ruleRepository).remove("5");
+    verify(this.publisher).republish("1");
   }
 
   @Test
@@ -107,12 +120,13 @@ class RedirectRuleLifecycleTest {
   void testDeleteAccessDenied() {
     when(this.accessControl.isAllowManageRedirects("1")).thenReturn(false);
     when(this.ruleRepository.get("5")).thenReturn(Optional.of(rule(true)));
-    var useCase = new DeleteRedirectRule(this.accessControl, this.ruleRepository);
+    var useCase = new DeleteRedirectRule(this.accessControl, this.ruleRepository, this.publisher);
 
     assertThatThrownBy(() -> useCase.delete("5"))
         .as("not allowed")
         .isInstanceOf(AccessDeniedException.class);
     verify(this.ruleRepository, never()).remove(any());
+    verify(this.publisher, never()).republish(any());
   }
 
   @Test
@@ -121,27 +135,32 @@ class RedirectRuleLifecycleTest {
     when(this.groupRepository.create(group)).thenReturn("g");
 
     String id =
-        new StoreRedirectGroup(this.accessControl, this.siteRepository, this.groupRepository)
+        new StoreRedirectGroup(
+                this.accessControl, this.siteRepository, this.groupRepository, this.publisher)
             .store(group);
 
     org.assertj.core.api.Assertions.assertThat(id).as("identifier").isEqualTo("g");
   }
 
   @Test
+  @SuppressWarnings("PMD.UnitTestContainsTooManyAsserts")
   void testStoreGroupUpdate() {
     when(this.groupRepository.get("g")).thenReturn(Optional.of(group()));
 
-    new StoreRedirectGroup(this.accessControl, this.siteRepository, this.groupRepository)
+    new StoreRedirectGroup(
+            this.accessControl, this.siteRepository, this.groupRepository, this.publisher)
         .store(group());
 
     verify(this.groupRepository).update(group());
+    verify(this.publisher).republish("1");
   }
 
   @Test
   void testStoreGroupOfUnknownSite() {
     when(this.siteRepository.exists("1")).thenReturn(false);
     var useCase =
-        new StoreRedirectGroup(this.accessControl, this.siteRepository, this.groupRepository);
+        new StoreRedirectGroup(
+            this.accessControl, this.siteRepository, this.groupRepository, this.publisher);
 
     assertThatThrownBy(() -> useCase.store(group()))
         .as("unknown site")

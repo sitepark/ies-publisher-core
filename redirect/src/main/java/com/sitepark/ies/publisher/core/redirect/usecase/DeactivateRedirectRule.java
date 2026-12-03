@@ -3,6 +3,7 @@ package com.sitepark.ies.publisher.core.redirect.usecase;
 import com.sitepark.ies.publisher.core.redirect.domain.entity.RedirectRule;
 import com.sitepark.ies.publisher.core.redirect.domain.exception.RedirectNotFoundException;
 import com.sitepark.ies.publisher.core.redirect.port.AccessControl;
+import com.sitepark.ies.publisher.core.redirect.port.RedirectPublisher;
 import com.sitepark.ies.publisher.core.redirect.port.RedirectRuleRepository;
 import com.sitepark.ies.sharedkernel.security.AccessDeniedException;
 import jakarta.inject.Inject;
@@ -12,6 +13,7 @@ import java.time.Instant;
 public class DeactivateRedirectRule {
 
   private final AccessControl accessControl;
+  private final RedirectPublisher publisher;
   private final RedirectRuleRepository ruleRepository;
 
   /**
@@ -22,7 +24,10 @@ public class DeactivateRedirectRule {
    */
   @Inject
   public DeactivateRedirectRule(
-      AccessControl accessControl, RedirectRuleRepository ruleRepository) {
+      AccessControl accessControl,
+      RedirectRuleRepository ruleRepository,
+      RedirectPublisher publisher) {
+    this.publisher = publisher;
     this.accessControl = accessControl;
     this.ruleRepository = ruleRepository;
   }
@@ -44,6 +49,7 @@ public class DeactivateRedirectRule {
     }
     if (rule.active()) {
       this.ruleRepository.deactivate(id, Instant.now());
+      this.publisher.republish(rule.siteId());
     }
   }
 }
