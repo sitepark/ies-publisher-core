@@ -1,14 +1,25 @@
 package com.sitepark.ies.publisher.core.redirect.port;
 
-/** Provides the sites and microsites redirects can belong to. */
-@SuppressWarnings("PMD.ImplicitFunctionalInterface")
+import java.util.List;
+
+/**
+ * Provides the sites and microsites redirects can belong to. These are the ones that have a carrier
+ * article for the redirect rules; editors create the article by hand.
+ */
 public interface SiteRepository {
 
   /**
-   * Returns whether a site or microsite exists.
+   * Returns whether redirects can belong to a site or microsite.
    *
    * @param siteId the object identifier of the site or microsite
-   * @return {@code true} if it exists
+   * @return {@code true} if it exists and has a carrier article
    */
   boolean exists(String siteId);
+
+  /**
+   * Returns the sites and microsites redirects can belong to.
+   *
+   * @return the object identifiers of the sites, each once
+   */
+  List<String> findAll();
 }
