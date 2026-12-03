@@ -25,6 +25,9 @@ public record RedirectGroup(
     @Nullable Instant createdAt,
     @Nullable Instant modifiedAt) {
 
+  /** The longest name the storage can hold. */
+  public static final int MAX_NAME_LENGTH = 255;
+
   /**
    * Validates the group.
    *
@@ -36,6 +39,10 @@ public record RedirectGroup(
     }
     if (name == null || name.isBlank()) {
       throw new InvalidRedirectRuleException("Name must not be null or blank");
+    }
+    if (name.length() > MAX_NAME_LENGTH) {
+      throw new InvalidRedirectRuleException(
+          "The name must not be longer than " + MAX_NAME_LENGTH + " characters");
     }
     if (validFrom != null && validUntil != null && !validFrom.isBefore(validUntil)) {
       throw new InvalidRedirectRuleException("The validity must end after it starts");

@@ -48,16 +48,23 @@ public record RedirectRule(
     @Nullable Instant createdAt,
     @Nullable Instant modifiedAt) {
 
+  /** The longest source the storage can hold. */
+  public static final int MAX_SOURCE_LENGTH = 500;
+
   /**
    * Validates the rule and derives the normalized source.
    *
-   * @throws InvalidRedirectRuleException if a required value is missing, the validity is
-   *     inverted, or a time limit is set for a status other than 302 and 307
+   * @throws InvalidRedirectRuleException if a required value is missing, the source is too long,
+   *     the validity is inverted, or a time limit is set for a status other than 302 and 307
    */
   public RedirectRule {
     require(siteId, "Site ID");
     require(source, "Source");
     normalizedSource = normalizeSource(source);
+    if (source.length() > MAX_SOURCE_LENGTH || normalizedSource.length() > MAX_SOURCE_LENGTH) {
+      throw new InvalidRedirectRuleException(
+          "The source must not be longer than " + MAX_SOURCE_LENGTH + " characters");
+    }
     Objects.requireNonNull(matchType, "Match type must not be null");
     Objects.requireNonNull(target, "Target must not be null");
     Objects.requireNonNull(status, "Status must not be null");

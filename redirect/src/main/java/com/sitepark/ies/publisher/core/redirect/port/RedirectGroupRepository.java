@@ -1,6 +1,7 @@
 package com.sitepark.ies.publisher.core.redirect.port;
 
 import com.sitepark.ies.publisher.core.redirect.domain.entity.RedirectGroup;
+import java.util.List;
 import java.util.Optional;
 
 /** Persistence of redirect groups. */
@@ -13,6 +14,14 @@ public interface RedirectGroupRepository {
    * @return the group, or empty if it does not exist
    */
   Optional<RedirectGroup> get(String id);
+
+  /**
+   * Returns the groups of a site.
+   *
+   * @param siteId the object identifier of the site or microsite
+   * @return the groups, ordered by identifier
+   */
+  List<RedirectGroup> findBySite(String siteId);
 
   /**
    * Stores a new group.
