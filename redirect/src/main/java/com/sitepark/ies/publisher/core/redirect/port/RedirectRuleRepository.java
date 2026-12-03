@@ -26,6 +26,14 @@ public interface RedirectRuleRepository {
   List<RedirectRule> findActiveBySource(String siteId, String normalizedSource);
 
   /**
+   * Returns the active rules of a site, whatever their validity.
+   *
+   * @param siteId the object identifier of the site or microsite
+   * @return the rules, ordered by identifier
+   */
+  List<RedirectRule> findActiveBySite(String siteId);
+
+  /**
    * Returns how many rules belong to a group.
    *
    * @param groupId the identifier of the group

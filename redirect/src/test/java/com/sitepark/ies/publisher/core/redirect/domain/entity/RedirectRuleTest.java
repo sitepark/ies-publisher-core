@@ -103,4 +103,14 @@ class RedirectRuleTest {
     assertThat(r.active()).as("active").isFalse();
     assertThat(r.deactivatedSince()).as("deactivated since").isEqualTo(T1);
   }
+
+  @Test
+  @SuppressWarnings("PMD.UnitTestContainsTooManyAsserts")
+  void testIsValidAt() {
+    RedirectRule r = rule().validFrom(T1).validUntil(T2).build();
+    assertThat(r.isValidAt(T1.minusSeconds(1))).as("before").isFalse();
+    assertThat(r.isValidAt(T1)).as("start is inclusive").isTrue();
+    assertThat(r.isValidAt(T2)).as("end is exclusive").isFalse();
+    assertThat(r.deactivate(T1).isValidAt(T1)).as("inactive").isFalse();
+  }
 }
