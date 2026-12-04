@@ -3,16 +3,20 @@ package com.sitepark.ies.publisher.core.redirect.usecase;
 import com.sitepark.ies.publisher.core.redirect.domain.entity.RedirectGroup;
 import com.sitepark.ies.publisher.core.redirect.domain.entity.RedirectRule;
 import com.sitepark.ies.publisher.core.redirect.domain.value.RedirectCsv;
+import com.sitepark.ies.publisher.core.redirect.domain.value.RedirectRuleFilter;
 import com.sitepark.ies.publisher.core.redirect.port.AccessControl;
 import com.sitepark.ies.publisher.core.redirect.port.RedirectGroupRepository;
 import com.sitepark.ies.publisher.core.redirect.port.RedirectRuleRepository;
 import com.sitepark.ies.sharedkernel.security.AccessDeniedException;
 import jakarta.inject.Inject;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
@@ -54,6 +58,35 @@ public class ExportRedirectRules {
    * @throws AccessDeniedException if the user may not manage the redirects of the site
    */
   public String export(String siteId) {
+    return this.export(siteId, rule -> true);
+  }
+
+  /**
+   * Exports the rules of a site that match a filter; the paging of the filter is not considered.
+   *
+   * @param siteId the object identifier of the site or microsite
+   * @param filter the criteria the exported rules must meet
+   * @return the CSV file content
+   * @throws AccessDeniedException if the user may not manage the redirects of the site
+   */
+  public String export(String siteId, RedirectRuleFilter filter) {
+    return this.export(siteId, (Predicate<RedirectRule>) filter::matches);
+  }
+
+  /**
+   * Exports selected rules of a site; identifiers of other sites or unknown ones are ignored.
+   *
+   * @param siteId the object identifier of the site or microsite
+   * @param ids the identifiers of the rules to export
+   * @return the CSV file content
+   * @throws AccessDeniedException if the user may not manage the redirects of the site
+   */
+  public String export(String siteId, Collection<String> ids) {
+    Set<String> selected = Set.copyOf(ids);
+    return this.export(siteId, rule -> selected.contains(rule.id()));
+  }
+
+  private String export(String siteId, Predicate<RedirectRule> selection) {
     if (!this.accessControl.isAllowManageRedirects(siteId)) {
       throw new AccessDeniedException("Not allowed to manage the redirects of the site");
     }
@@ -64,7 +97,9 @@ public class ExportRedirectRules {
                     group -> Objects.requireNonNull(group.id()),
                     RedirectGroup::name,
                     (first, second) -> first));
-    return RedirectCsv.format(oneRowPerSource(this.ruleRepository.findBySite(siteId)), names);
+    List<RedirectRule> rules =
+        this.ruleRepository.findBySite(siteId).stream().filter(selection).toList();
+    return RedirectCsv.format(oneRowPerSource(rules), names);
   }
 
   /**

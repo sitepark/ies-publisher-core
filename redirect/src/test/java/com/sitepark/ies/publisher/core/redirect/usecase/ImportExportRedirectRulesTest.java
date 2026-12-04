@@ -16,6 +16,7 @@ import com.sitepark.ies.publisher.core.redirect.domain.exception.InvalidRedirect
 import com.sitepark.ies.publisher.core.redirect.domain.value.RedirectImportOutcome;
 import com.sitepark.ies.publisher.core.redirect.domain.value.RedirectImportResult;
 import com.sitepark.ies.publisher.core.redirect.domain.value.RedirectImportRow;
+import com.sitepark.ies.publisher.core.redirect.domain.value.RedirectRuleFilter;
 import com.sitepark.ies.publisher.core.redirect.domain.value.RedirectTarget;
 import com.sitepark.ies.publisher.core.redirect.port.AccessControl;
 import com.sitepark.ies.publisher.core.redirect.port.RedirectGroupRepository;
@@ -285,6 +286,52 @@ class ImportExportRedirectRulesTest {
         new ExportRedirectRules(this.accessControl, this.ruleRepository, this.groupRepository);
 
     assertThatThrownBy(() -> useCase.export("2"))
+        .as("denied")
+        .isInstanceOf(AccessDeniedException.class);
+  }
+
+  private ExportRedirectRules exportUseCase() {
+    return new ExportRedirectRules(this.accessControl, this.ruleRepository, this.groupRepository);
+  }
+
+  @Test
+  void testExportWithFilterWritesOnlyMatchingRules() {
+    when(this.ruleRepository.findBySite("1"))
+        .thenReturn(List.of(stored("6", "/a", true), stored("7", "/b", false)));
+    RedirectRuleFilter onlyActive =
+        new RedirectRuleFilter(null, null, false, null, null, true, 0, 0);
+
+    assertThat(exportUseCase().export("1", onlyActive).lines().skip(1).toList())
+        .as("rows")
+        .containsExactly("/a;exact;42;301;;;;true");
+  }
+
+  @Test
+  void testExportWithFilterIgnoresPaging() {
+    when(this.ruleRepository.findBySite("1"))
+        .thenReturn(List.of(stored("6", "/a", true), stored("7", "/b", true)));
+    RedirectRuleFilter firstPage =
+        new RedirectRuleFilter(null, null, false, null, null, null, 0, 1);
+
+    assertThat(exportUseCase().export("1", firstPage).lines().skip(1)).as("rows").hasSize(2);
+  }
+
+  @Test
+  void testExportOfSelectionWritesOnlySelectedRules() {
+    when(this.ruleRepository.findBySite("1"))
+        .thenReturn(
+            List.of(stored("6", "/a", true), stored("7", "/b", true), stored("8", "/c", true)));
+
+    assertThat(exportUseCase().export("1", List.of("6", "8", "99")).lines().skip(1).toList())
+        .as("rows")
+        .containsExactly("/a;exact;42;301;;;;true", "/c;exact;42;301;;;;true");
+  }
+
+  @Test
+  void testExportOfSelectionAccessDenied() {
+    var useCase = exportUseCase();
+
+    assertThatThrownBy(() -> useCase.export("2", List.of("6")))
         .as("denied")
         .isInstanceOf(AccessDeniedException.class);
   }
