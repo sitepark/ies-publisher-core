@@ -13,6 +13,7 @@ import com.sitepark.ies.publisher.core.redirect.domain.entity.RedirectGroup;
 import com.sitepark.ies.publisher.core.redirect.domain.entity.RedirectRule;
 import com.sitepark.ies.publisher.core.redirect.domain.exception.InvalidRedirectRuleException;
 import com.sitepark.ies.publisher.core.redirect.domain.exception.RedirectNotFoundException;
+import com.sitepark.ies.publisher.core.redirect.domain.exception.RedirectRuleConflictException;
 import com.sitepark.ies.publisher.core.redirect.domain.value.RedirectTarget;
 import com.sitepark.ies.publisher.core.redirect.port.AccessControl;
 import com.sitepark.ies.publisher.core.redirect.port.RedirectGroupRepository;
@@ -174,6 +175,28 @@ class ChangeRedirectRulesTest {
     when(this.ruleRepository.update(any())).thenReturn(true);
 
     this.useCase.moveToGroup(List.of("1"), null);
+
+    verify(this.publisher).republish("1");
+  }
+
+  @Test
+  void testMoveRepublishesMovedRulesAfterConflict() {
+    givenRule(rule("1", "1", true, "g1"));
+    givenRule(rule("2", "2", true, "g1"));
+    when(this.ruleRepository.update(any())).thenReturn(true, false);
+
+    assertThatThrownBy(() -> this.useCase.moveToGroup(List.of("1", "2"), null))
+        .as("conflict")
+        .isInstanceOf(RedirectRuleConflictException.class);
+  }
+
+  @Test
+  void testMoveRepublishesSiteOfRulesMovedBeforeConflict() {
+    givenRule(rule("1", "1", true, "g1"));
+    givenRule(rule("2", "2", true, "g1"));
+    when(this.ruleRepository.update(any())).thenReturn(true, false);
+
+    assertThatThrownBy(() -> this.useCase.moveToGroup(List.of("1", "2"), null)).isNotNull();
 
     verify(this.publisher).republish("1");
   }

@@ -16,18 +16,21 @@ import com.sitepark.ies.sharedkernel.security.AccessDeniedException;
 import jakarta.inject.Inject;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 
 /**
- * Use case that imports redirect rules from CSV, see {@link RedirectCsv}. Every row is checked
- * against the active rules of the site and against the rows before it. The rules are written only
- * if no row fails and it is not a dry run; then the site is published once.
+ * Use case that imports new redirect rules from CSV, see {@link RedirectCsv}. The normalized source
+ * is the key: a row whose source the site already has, active or deactivated, is skipped, as is a
+ * row repeating the source of an earlier row and an invalid row. All other rows are imported; the
+ * result tells for every skipped row why. Existing rules are never changed. After an import that
+ * created rules, the site is published once.
  */
 public class ImportRedirectRules {
 
@@ -61,19 +64,17 @@ public class ImportRedirectRules {
   }
 
   /**
-   * Checks and, unless it is a dry run and every row is fine, imports the rules of a file.
+   * Imports the new rules of a file, or with {@code dryRun} only reports what would be imported.
    *
    * @param siteId the object identifier of the site or microsite
    * @param csv the content of the file
    * @param dryRun whether to only report what the import would do
-   * @param overwrite whether rules colliding with a row may be deactivated
    * @return the result of each row and whether the rules were written
    * @throws AccessDeniedException if the user may not manage the redirects of the site
    * @throws InvalidRedirectRuleException if the site does not exist or the file is malformed as a
    *     whole
    */
-  public RedirectImportResult importRules(
-      String siteId, String csv, boolean dryRun, boolean overwrite) {
+  public RedirectImportResult importRules(String siteId, String csv, boolean dryRun) {
     if (!this.accessControl.isAllowManageRedirects(siteId)) {
       throw new AccessDeniedException("Not allowed to manage the redirects of the site");
     }
@@ -88,111 +89,59 @@ public class ImportRedirectRules {
                     group -> group.name().toLowerCase(Locale.ROOT),
                     group -> Objects.requireNonNull(group.id()),
                     (first, second) -> first));
+    Set<String> stored =
+        this.ruleRepository.findBySite(siteId).stream()
+            .map(RedirectRule::normalizedSource)
+            .collect(Collectors.toUnmodifiableSet());
 
-    Plan plan = new Plan(this.ruleRepository.findActiveBySite(siteId));
+    Set<String> inFile = new HashSet<>();
+    List<RedirectRule> created = new ArrayList<>();
     List<RedirectImportRow> rows = new ArrayList<>();
+    Instant now = Instant.now();
     for (RedirectCsv.Row record : records) {
-      rows.add(this.plan(plan, record, siteId, groupIds, overwrite));
+      String source = record.get("source");
+      try {
+        RedirectRule rule = RedirectCsv.toRule(record, siteId, groupIds);
+        RedirectImportOutcome outcome = this.outcome(rule, stored, inFile);
+        rows.add(new RedirectImportRow(record.line(), source, outcome, reason(outcome)));
+        if (outcome.isImported()) {
+          created.add(rule.active() ? rule : rule.deactivate(now));
+        }
+      } catch (InvalidRedirectRuleException e) {
+        rows.add(
+            new RedirectImportRow(
+                record.line(),
+                source,
+                RedirectImportOutcome.INVALID,
+                Objects.toString(e.getMessage(), "Invalid rule")));
+      }
     }
 
-    boolean failed = rows.stream().anyMatch(row -> row.outcome().isFailure());
-    boolean apply = !dryRun && !failed;
-    if (apply) {
-      this.apply(plan, siteId);
-    }
-    return new RedirectImportResult(apply, rows);
-  }
-
-  private RedirectImportRow plan(
-      Plan plan,
-      RedirectCsv.Row record,
-      String siteId,
-      Map<String, String> groupIds,
-      boolean overwrite) {
-    String source = record.get("source");
-    try {
-      RedirectRule rule = RedirectCsv.toRule(record, siteId, groupIds);
-      if (rule.matchType() == RedirectMatchType.PREFIX
-          && !this.accessControl.isAllowPrefixRules()) {
-        return failure(
-            record, source, RedirectImportOutcome.INVALID, "Not allowed to create prefix rules");
-      }
-      List<RedirectRule> collisions = plan.collisions(rule);
-      if (collisions.isEmpty()) {
-        plan.add(rule);
-        return new RedirectImportRow(record.line(), source, RedirectImportOutcome.CREATE, null);
-      }
-      if (!overwrite) {
-        return failure(
-            record, source, RedirectImportOutcome.COLLISION, "The source is already in use");
-      }
-      if (!this.accessControl.isAllowOverwriteRedirects()) {
-        return failure(
-            record,
-            source,
-            RedirectImportOutcome.INVALID,
-            "Not allowed to overwrite redirect rules");
-      }
-      collisions.forEach(plan::remove);
-      plan.add(rule);
-      return new RedirectImportRow(record.line(), source, RedirectImportOutcome.OVERWRITE, null);
-    } catch (InvalidRedirectRuleException e) {
-      return failure(
-          record,
-          source,
-          RedirectImportOutcome.INVALID,
-          Objects.toString(e.getMessage(), "Invalid rule"));
-    }
-  }
-
-  private static RedirectImportRow failure(
-      RedirectCsv.Row record, String source, RedirectImportOutcome outcome, String message) {
-    return new RedirectImportRow(record.line(), source, outcome, message);
-  }
-
-  private void apply(Plan plan, String siteId) {
-    if (plan.writeTo(this.ruleRepository, Instant.now())) {
+    if (!dryRun && !created.isEmpty()) {
+      created.forEach(this.ruleRepository::create);
       this.publisher.republish(siteId);
     }
+    return new RedirectImportResult(!dryRun, rows);
   }
 
-  /** The active rules as they would be after the rows so far, and the changes to get there. */
-  private static final class Plan {
-
-    private final List<RedirectRule> active;
-    private final List<RedirectRule> created = new ArrayList<>();
-    private final Set<String> deactivated = new LinkedHashSet<>();
-
-    Plan(List<RedirectRule> stored) {
-      this.active = new ArrayList<>(stored);
+  private RedirectImportOutcome outcome(RedirectRule rule, Set<String> stored, Set<String> inFile) {
+    if (rule.matchType() == RedirectMatchType.PREFIX && !this.accessControl.isAllowPrefixRules()) {
+      throw new InvalidRedirectRuleException("Not allowed to create prefix rules");
     }
-
-    List<RedirectRule> collisions(RedirectRule rule) {
-      return this.active.stream()
-          .filter(other -> other.normalizedSource().equals(rule.normalizedSource()))
-          .filter(rule::overlaps)
-          .toList();
+    if (stored.contains(rule.normalizedSource())) {
+      return RedirectImportOutcome.EXISTS;
     }
-
-    void add(RedirectRule rule) {
-      this.active.add(rule);
-      this.created.add(rule);
+    if (!inFile.add(rule.normalizedSource())) {
+      return RedirectImportOutcome.DUPLICATE;
     }
+    return RedirectImportOutcome.CREATE;
+  }
 
-    /** Writes the changes and returns whether there were any. */
-    boolean writeTo(RedirectRuleRepository repository, Instant now) {
-      this.deactivated.forEach(id -> repository.deactivate(id, now));
-      this.created.forEach(repository::create);
-      return !this.deactivated.isEmpty() || !this.created.isEmpty();
-    }
-
-    void remove(RedirectRule rule) {
-      this.active.remove(rule);
-      if (rule.id() != null) {
-        this.deactivated.add(rule.id());
-      } else {
-        this.created.remove(rule);
-      }
-    }
+  private static @Nullable String reason(RedirectImportOutcome outcome) {
+    return switch (outcome) {
+      case EXISTS -> "A rule with this source already exists";
+      case DUPLICATE -> "An earlier row of the file has the same source";
+      case CREATE, INVALID -> null;
+    };
   }
 }

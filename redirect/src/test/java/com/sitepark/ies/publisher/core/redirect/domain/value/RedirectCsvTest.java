@@ -22,7 +22,7 @@ class RedirectCsvTest {
   void testFormatStartsWithBomAndHeader() {
     assertThat(RedirectCsv.format(List.of(), Map.of()))
         .as("empty export")
-        .isEqualTo("﻿source;matchType;target;status;validFrom;validUntil;group\r\n");
+        .isEqualTo("﻿source;matchType;target;status;validFrom;validUntil;group;active\r\n");
   }
 
   @Test
@@ -40,7 +40,7 @@ class RedirectCsvTest {
 
     assertThat(RedirectCsv.format(List.of(rule), Map.of("g1", "Campaign")))
         .as("row")
-        .endsWith("/old;exact;42;302;2026-12-04 10:00;;Campaign\r\n");
+        .endsWith("/old;exact;42;302;2026-12-04 10:00;;Campaign;true\r\n");
   }
 
   @Test
@@ -72,6 +72,89 @@ class RedirectCsvTest {
         .as("round trip")
         .usingRecursiveComparison()
         .isEqualTo(rule);
+  }
+
+  @Test
+  void testFormatWritesSecondsOnlyIfSet() {
+    RedirectRule rule =
+        RedirectRule.builder()
+            .siteId("1")
+            .source("/a")
+            .target(RedirectTarget.article("42"))
+            .status(RedirectStatus.FOUND)
+            .validUntil(Instant.parse("2026-12-04T09:00:30Z"))
+            .build();
+
+    assertThat(RedirectCsv.format(List.of(rule), Map.of()))
+        .as("seconds")
+        .contains(";2026-12-04 10:00:30;");
+  }
+
+  @Test
+  void testFormatGuardsFormulas() {
+    RedirectRule rule =
+        RedirectRule.builder()
+            .groupId("g1")
+            .siteId("1")
+            .source("/a")
+            .target(RedirectTarget.article("42"))
+            .build();
+
+    assertThat(RedirectCsv.format(List.of(rule), Map.of("g1", "=HYPERLINK(1)")))
+        .as("guarded")
+        .contains(";'=HYPERLINK(1);");
+  }
+
+  @Test
+  void testParseRemovesFormulaGuard() {
+    assertThat(onlyRecord("source;target;group\r\n/a;/b;'=x\r\n").get("group"))
+        .as("group")
+        .isEqualTo("=x");
+  }
+
+  @Test
+  void testParseKeepsApostropheBeforeOrdinaryText() {
+    assertThat(onlyRecord("source;target;group\r\n/a;/b;'x\r\n").get("group"))
+        .as("group")
+        .isEqualTo("'x");
+  }
+
+  @Test
+  void testToRuleParsesGermanDateTime() {
+    RedirectRule rule =
+        RedirectCsv.toRule(
+            onlyRecord("source;target;status;validUntil\r\n/a;/b;302;01.07.2026 12:30\r\n"),
+            "1",
+            Map.of());
+
+    assertThat(rule.validUntil()).as("until").isEqualTo(Instant.parse("2026-07-01T10:30:00Z"));
+  }
+
+  @Test
+  void testToRuleParsesGermanDateWithoutLeadingZeros() {
+    RedirectRule rule =
+        RedirectCsv.toRule(
+            onlyRecord("source;target;status;validFrom\r\n/a;/b;302;5.1.2026\r\n"), "1", Map.of());
+
+    assertThat(rule.validFrom()).as("from").isEqualTo(Instant.parse("2026-01-04T23:00:00Z"));
+  }
+
+  @Test
+  void testToRuleRejectsImpossibleGermanDate() {
+    RedirectCsv.Row record =
+        onlyRecord("source;target;status;validFrom\r\n/a;/b;302;31.02.2026\r\n");
+
+    assertThatThrownBy(() -> RedirectCsv.toRule(record, "1", Map.of()))
+        .as("31 February")
+        .isInstanceOf(InvalidRedirectRuleException.class);
+  }
+
+  @Test
+  void testToRuleReadsDeactivated() {
+    RedirectRule rule =
+        RedirectCsv.toRule(onlyRecord("source;target;active\r\n/a;/b;FALSE\r\n"), "1", Map.of());
+
+    assertThat(rule.active()).as("active").isFalse();
   }
 
   @Test
