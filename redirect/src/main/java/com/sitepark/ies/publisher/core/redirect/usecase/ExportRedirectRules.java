@@ -1,18 +1,29 @@
 package com.sitepark.ies.publisher.core.redirect.usecase;
 
 import com.sitepark.ies.publisher.core.redirect.domain.entity.RedirectGroup;
+import com.sitepark.ies.publisher.core.redirect.domain.entity.RedirectRule;
 import com.sitepark.ies.publisher.core.redirect.domain.value.RedirectCsv;
 import com.sitepark.ies.publisher.core.redirect.port.AccessControl;
 import com.sitepark.ies.publisher.core.redirect.port.RedirectGroupRepository;
 import com.sitepark.ies.publisher.core.redirect.port.RedirectRuleRepository;
 import com.sitepark.ies.sharedkernel.security.AccessDeniedException;
 import jakarta.inject.Inject;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-/** Use case that exports the redirect rules of a site as CSV. */
+/**
+ * Use case that exports the redirect rules of a site as CSV, one row per source: its active rules,
+ * or if it has none, its most recently deactivated rule.
+ */
 public class ExportRedirectRules {
+
+  private static final Comparator<RedirectRule> LATEST_DEACTIVATED =
+      Comparator.comparing(
+          RedirectRule::deactivatedSince, Comparator.nullsFirst(Comparator.naturalOrder()));
 
   private final AccessControl accessControl;
   private final RedirectRuleRepository ruleRepository;
@@ -36,7 +47,7 @@ public class ExportRedirectRules {
   }
 
   /**
-   * Exports all rules of a site, active and deactivated ones, see {@link RedirectCsv}.
+   * Exports the rules of a site, see {@link RedirectCsv} and the class description.
    *
    * @param siteId the object identifier of the site or microsite
    * @return the CSV file content
@@ -53,6 +64,27 @@ public class ExportRedirectRules {
                     group -> Objects.requireNonNull(group.id()),
                     RedirectGroup::name,
                     (first, second) -> first));
-    return RedirectCsv.format(this.ruleRepository.findBySite(siteId), names);
+    return RedirectCsv.format(oneRowPerSource(this.ruleRepository.findBySite(siteId)), names);
+  }
+
+  /**
+   * Keeps the active rules of a source, or if it has none, its most recently deactivated rule. The
+   * source is the key of the import, so older, overwritten rules are left out.
+   */
+  private static List<RedirectRule> oneRowPerSource(List<RedirectRule> rules) {
+    Map<String, List<RedirectRule>> bySource =
+        rules.stream()
+            .collect(
+                Collectors.groupingBy(
+                    RedirectRule::normalizedSource, LinkedHashMap::new, Collectors.toList()));
+    return bySource.values().stream()
+        .flatMap(
+            sameSource -> {
+              List<RedirectRule> active = sameSource.stream().filter(RedirectRule::active).toList();
+              return active.isEmpty()
+                  ? sameSource.stream().max(LATEST_DEACTIVATED).stream()
+                  : active.stream();
+            })
+        .toList();
   }
 }

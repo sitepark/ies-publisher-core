@@ -6,8 +6,12 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
 import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
+import java.time.temporal.ChronoField;
 import java.time.temporal.TemporalAccessor;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,25 +24,41 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The CSV format of redirect rules: a header line, then one rule per line with the columns {@code
- * source;matchType;target;status;validFrom;validUntil;group}. The delimiter is a semicolon; a
- * comma is accepted when reading. Fields containing the delimiter, quotes or line breaks are
- * enclosed in quotes. Times are written as {@code yyyy-MM-dd HH:mm} in the zone Europe/Berlin; when
- * reading, an ISO date, an ISO local date-time (in that zone) or an ISO date-time with offset is
- * accepted. A target consisting of digits only is an article, anything else a URL.
+ * source;matchType;target;status;validFrom;validUntil;group;active}. The delimiter is a semicolon;
+ * a comma is accepted when reading. Fields containing the delimiter, quotes or line breaks are
+ * enclosed in quotes; a field that a spreadsheet would take for a formula is written with a leading
+ * apostrophe, which is removed again when reading.
+ *
+ * <p>Times are written as {@code yyyy-MM-dd HH:mm[:ss]} in the zone Europe/Berlin. When reading, an
+ * ISO date, an ISO local date-time, a German date {@code dd.MM.yyyy[ HH:mm[:ss]]} (all in that
+ * zone) or an ISO date-time with offset is accepted. A target consisting of digits only is an
+ * article, anything else a URL. {@code active} is {@code true} or {@code false}; empty means
+ * active.
  */
 @SuppressWarnings({"PMD.GodClass", "PMD.TooManyMethods"}) // one place for the whole file format
 public final class RedirectCsv {
 
   /** The columns in the order they are written. */
   public static final List<String> COLUMNS =
-      List.of("source", "matchType", "target", "status", "validFrom", "validUntil", "group");
+      List.of(
+          "source", "matchType", "target", "status", "validFrom", "validUntil", "group", "active");
 
   /** The most rows a file may have. */
   public static final int MAX_ROWS = 5000;
 
   private static final String BOM = "﻿";
   private static final ZoneId ZONE = ZoneId.of("Europe/Berlin");
-  private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+  private static final DateTimeFormatter MINUTES = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+  private static final DateTimeFormatter SECONDS =
+      DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+  private static final DateTimeFormatter GERMAN =
+      new DateTimeFormatterBuilder()
+          .appendPattern("d.M.uuuu[ H:mm[:ss]]")
+          .parseDefaulting(ChronoField.HOUR_OF_DAY, 0)
+          .parseDefaulting(ChronoField.MINUTE_OF_HOUR, 0)
+          .toFormatter(Locale.ROOT)
+          .withResolverStyle(ResolverStyle.STRICT);
+  private static final String FORMULA_START = "=+-@\t\r";
 
   private RedirectCsv() {}
 
@@ -54,11 +74,15 @@ public final class RedirectCsv {
      * Returns a value.
      *
      * @param column the name of the column
-     * @return the trimmed value, empty if the line has none
+     * @return the trimmed value without a formula guard, empty if the line has none
      */
     public String get(String column) {
       String value = this.values.get(column);
-      return value == null ? "" : value.trim();
+      if (value == null) {
+        return "";
+      }
+      String trimmed = value.trim();
+      return isFormulaGuarded(trimmed) ? trimmed.substring(1) : trimmed;
     }
   }
 
@@ -82,7 +106,8 @@ public final class RedirectCsv {
               statusOf(rule.status()),
               timeOf(rule.validFrom()),
               timeOf(rule.validUntil()),
-              groupId == null ? "" : groupNames.getOrDefault(groupId, ""));
+              groupId == null ? "" : groupNames.getOrDefault(groupId, ""),
+              String.valueOf(rule.active()));
       out.append(String.join(";", fields.stream().map(RedirectCsv::quote).toList())).append("\r\n");
     }
     return out.toString();
@@ -169,6 +194,7 @@ public final class RedirectCsv {
           .status(statusFrom(record.get("status")))
           .validFrom(timeFrom(record.get("validFrom")))
           .validUntil(timeFrom(record.get("validUntil")))
+          .active(activeFrom(record.get("active")))
           .build();
     } catch (IllegalArgumentException e) {
       throw invalid(Objects.toString(e.getMessage(), "Invalid rule"), e);
@@ -203,6 +229,14 @@ public final class RedirectCsv {
     throw new InvalidRedirectRuleException("Unknown status '" + value + "'");
   }
 
+  private static boolean activeFrom(String value) {
+    return switch (value.toLowerCase(Locale.ROOT)) {
+      case "", "true" -> true;
+      case "false" -> false;
+      default -> throw new InvalidRedirectRuleException("Invalid value '" + value + "' for active");
+    };
+  }
+
   private static String statusOf(RedirectStatus status) {
     return status == RedirectStatus.ALIAS ? "alias" : String.valueOf(status.httpCode());
   }
@@ -213,12 +247,23 @@ public final class RedirectCsv {
   }
 
   private static String timeOf(@Nullable Instant time) {
-    return time == null ? "" : TIME.format(time.atZone(ZONE));
+    if (time == null) {
+      return "";
+    }
+    ZonedDateTime local = time.atZone(ZONE);
+    return (local.getSecond() == 0 ? MINUTES : SECONDS).format(local);
   }
 
   private static @Nullable Instant timeFrom(String value) {
     if (value.isEmpty()) {
       return null;
+    }
+    if (value.indexOf('.') > 0) {
+      try {
+        return LocalDateTime.parse(value, GERMAN).atZone(ZONE).toInstant();
+      } catch (DateTimeParseException e) {
+        throw invalid("Invalid date '" + value + "'", e);
+      }
     }
     String iso = value.replace(' ', 'T');
     if (iso.length() == "yyyy-MM-dd".length()) {
@@ -241,7 +286,15 @@ public final class RedirectCsv {
     return exception;
   }
 
-  private static String quote(String field) {
+  private static boolean isFormulaGuarded(String value) {
+    return value.length() > 1
+        && value.charAt(0) == '\''
+        && FORMULA_START.indexOf(value.charAt(1)) >= 0;
+  }
+
+  private static String quote(String value) {
+    boolean formula = !value.isEmpty() && FORMULA_START.indexOf(value.charAt(0)) >= 0;
+    String field = formula ? "'" + value : value;
     boolean needsQuotes =
         field.contains(";")
             || field.contains("\"")

@@ -94,7 +94,8 @@ public class ChangeRedirectRules {
    * @throws RedirectNotFoundException if a rule or the group does not exist
    * @throws AccessDeniedException if the user may not manage the redirects of a rule's site
    * @throws InvalidRedirectRuleException if the group belongs to another site than a rule
-   * @throws RedirectRuleConflictException if a rule was changed in the meantime
+   * @throws RedirectRuleConflictException if a rule was changed in the meantime; the rules moved
+   *     before it stay moved
    */
   public void moveToGroup(List<String> ids, @Nullable String groupId) {
     List<RedirectRule> rules = this.loadAll(ids);
@@ -102,17 +103,21 @@ public class ChangeRedirectRules {
       this.checkGroup(groupId, rules);
     }
     Set<String> sites = new LinkedHashSet<>();
-    for (RedirectRule rule : rules) {
-      if (Objects.equals(rule.groupId(), groupId)) {
-        continue;
+    try {
+      for (RedirectRule rule : rules) {
+        if (Objects.equals(rule.groupId(), groupId)) {
+          continue;
+        }
+        if (!this.ruleRepository.update(rule.toBuilder().groupId(groupId).build())) {
+          throw new RedirectRuleConflictException(
+              "The redirect rule " + rule.id() + " was changed by someone else");
+        }
+        sites.add(rule.siteId());
       }
-      if (!this.ruleRepository.update(rule.toBuilder().groupId(groupId).build())) {
-        throw new RedirectRuleConflictException(
-            "The redirect rule " + rule.id() + " was changed by someone else");
-      }
-      sites.add(rule.siteId());
+    } finally {
+      // rules moved before a conflict stay moved, their sites must show it
+      this.republish(sites);
     }
-    this.republish(sites);
   }
 
   private void checkGroup(String groupId, List<RedirectRule> rules) {

@@ -5,8 +5,7 @@ import java.util.List;
 /**
  * The result of an import.
  *
- * @param applied whether the rules were written; {@code false} for a dry run and for a file with a
- *     failed row, in which case nothing is written
+ * @param applied whether the rules were written; {@code false} for a dry run
  * @param rows the result of each row, in the order of the file
  */
 public record RedirectImportResult(boolean applied, List<RedirectImportRow> rows) {
@@ -27,11 +26,11 @@ public record RedirectImportResult(boolean applied, List<RedirectImportRow> rows
   }
 
   /**
-   * Returns whether a row prevents the import.
+   * Returns the rows that are not imported, each with the reason.
    *
-   * @return {@code true} if a row collides or is invalid
+   * @return the skipped rows, in the order of the file
    */
-  public boolean hasFailures() {
-    return this.rows.stream().anyMatch(row -> row.outcome().isFailure());
+  public List<RedirectImportRow> skipped() {
+    return this.rows.stream().filter(row -> !row.outcome().isImported()).toList();
   }
 }

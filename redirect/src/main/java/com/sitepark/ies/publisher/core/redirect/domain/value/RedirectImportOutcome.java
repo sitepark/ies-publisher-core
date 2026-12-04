@@ -4,19 +4,19 @@ package com.sitepark.ies.publisher.core.redirect.domain.value;
 public enum RedirectImportOutcome {
   /** A new rule is created. */
   CREATE,
-  /** A new rule is created and the colliding rules are deactivated. */
-  OVERWRITE,
-  /** The rule collides with an active rule and overwriting was not requested. */
-  COLLISION,
-  /** The row is not a valid rule. */
+  /** Skipped: the site already has a rule with this source, active or deactivated. */
+  EXISTS,
+  /** Skipped: an earlier row of the file has the same source. */
+  DUPLICATE,
+  /** Skipped: the row is not a valid rule or the user may not create it. */
   INVALID;
 
   /**
-   * Returns whether the row prevents the import.
+   * Returns whether the row is imported.
    *
-   * @return {@code true} for {@link #COLLISION} and {@link #INVALID}
+   * @return {@code true} for {@link #CREATE}
    */
-  public boolean isFailure() {
-    return this == COLLISION || this == INVALID;
+  public boolean isImported() {
+    return this == CREATE;
   }
 }

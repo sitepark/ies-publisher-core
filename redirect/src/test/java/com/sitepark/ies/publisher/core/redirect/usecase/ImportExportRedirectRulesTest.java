@@ -15,6 +15,7 @@ import com.sitepark.ies.publisher.core.redirect.domain.entity.RedirectRule;
 import com.sitepark.ies.publisher.core.redirect.domain.exception.InvalidRedirectRuleException;
 import com.sitepark.ies.publisher.core.redirect.domain.value.RedirectImportOutcome;
 import com.sitepark.ies.publisher.core.redirect.domain.value.RedirectImportResult;
+import com.sitepark.ies.publisher.core.redirect.domain.value.RedirectImportRow;
 import com.sitepark.ies.publisher.core.redirect.domain.value.RedirectTarget;
 import com.sitepark.ies.publisher.core.redirect.port.AccessControl;
 import com.sitepark.ies.publisher.core.redirect.port.RedirectGroupRepository;
@@ -26,10 +27,11 @@ import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 class ImportExportRedirectRulesTest {
 
-  private static final String HEADER = "source;target;matchType\r\n";
+  private static final String HEADER = "source;target;matchType;active\r\n";
 
   private AccessControl accessControl;
   private RedirectRuleRepository ruleRepository;
@@ -37,12 +39,14 @@ class ImportExportRedirectRulesTest {
   private RedirectPublisher publisher;
   private ImportRedirectRules importUseCase;
 
-  private static RedirectRule existing(String id, String source) {
+  private static RedirectRule stored(String id, String source, boolean active) {
     return RedirectRule.builder()
         .id(id)
         .siteId("1")
         .source(source)
         .target(RedirectTarget.article("42"))
+        .active(active)
+        .deactivatedSince(active ? null : Instant.parse("2026-01-01T00:00:00Z"))
         .build();
   }
 
@@ -55,7 +59,6 @@ class ImportExportRedirectRulesTest {
     this.publisher = mock();
     when(this.accessControl.isAllowManageRedirects("1")).thenReturn(true);
     when(this.accessControl.isAllowPrefixRules()).thenReturn(true);
-    when(this.accessControl.isAllowOverwriteRedirects()).thenReturn(true);
     when(siteRepository.exists("1")).thenReturn(true);
     this.importUseCase =
         new ImportRedirectRules(
@@ -66,136 +69,141 @@ class ImportExportRedirectRulesTest {
             this.publisher);
   }
 
-  private RedirectImportResult run(String csv, boolean dryRun, boolean overwrite) {
-    return this.importUseCase.importRules("1", csv, dryRun, overwrite);
+  private RedirectImportResult run(String csv, boolean dryRun) {
+    return this.importUseCase.importRules("1", csv, dryRun);
   }
 
-  @Test
-  void testImportCreatesRulesAndPublishesOnce() {
-    var result = run(HEADER + "/a;/x;\r\n/b;/y;\r\n", false, false);
-
-    assertThat(result.applied()).as("applied").isTrue();
+  private RedirectImportOutcome outcomeOfRow(String csv, int index) {
+    return run(csv, true).rows().get(index).outcome();
   }
 
   @Test
   void testImportCreatesEveryRow() {
-    run(HEADER + "/a;/x;\r\n/b;/y;\r\n", false, false);
+    run(HEADER + "/a;/x;;\r\n/b;/y;;\r\n", false);
 
     verify(this.ruleRepository, times(2)).create(any());
   }
 
   @Test
+  void testImportIsApplied() {
+    assertThat(run(HEADER + "/a;/x;;\r\n", false).applied()).as("applied").isTrue();
+  }
+
+  @Test
   void testImportPublishesOnce() {
-    run(HEADER + "/a;/x;\r\n/b;/y;\r\n", false, false);
+    run(HEADER + "/a;/x;;\r\n/b;/y;;\r\n", false);
 
     verify(this.publisher, times(1)).republish("1");
   }
 
   @Test
   void testDryRunWritesNothing() {
-    run(HEADER + "/a;/x;\r\n", true, false);
+    run(HEADER + "/a;/x;;\r\n", true);
 
     verify(this.ruleRepository, never()).create(any());
   }
 
   @Test
   void testDryRunDoesNotPublish() {
-    run(HEADER + "/a;/x;\r\n", true, false);
+    run(HEADER + "/a;/x;;\r\n", true);
 
     verify(this.publisher, never()).republish(anyString());
   }
 
   @Test
-  void testFailedRowPreventsEveryWrite() {
-    run(HEADER + "/a;/x;\r\n;/y;\r\n", false, false);
-
-    verify(this.ruleRepository, never()).create(any());
+  void testDryRunIsNotApplied() {
+    assertThat(run(HEADER + "/a;/x;;\r\n", true).applied()).as("applied").isFalse();
   }
 
   @Test
-  void testFailedRowIsNotApplied() {
-    var result = run(HEADER + "/a;/x;\r\n;/y;\r\n", false, false);
+  void testNothingToCreateDoesNotPublish() {
+    when(this.ruleRepository.findBySite("1")).thenReturn(List.of(stored("7", "/a", true)));
 
-    assertThat(result.applied()).as("applied").isFalse();
+    run(HEADER + "/a;/x;;\r\n", false);
+
+    verify(this.publisher, never()).republish(anyString());
   }
 
   @Test
-  void testInvalidRowIsReportedWithLine() {
-    var result = run(HEADER + "/a;/x;\r\n;/y;\r\n", true, false);
-
-    assertThat(result.rows().get(1))
-        .as("second row")
-        .extracting("line", "outcome")
-        .containsExactly(3, RedirectImportOutcome.INVALID);
-  }
-
-  @Test
-  void testCollisionWithStoredRuleFailsWithoutOverwrite() {
-    when(this.ruleRepository.findActiveBySite("1")).thenReturn(List.of(existing("7", "/a")));
-
-    var result = run(HEADER + "/A/;/x;\r\n", true, false);
-
-    assertThat(result.rows().get(0).outcome())
-        .as("outcome")
-        .isEqualTo(RedirectImportOutcome.COLLISION);
-  }
-
-  @Test
-  void testCollisionWithEarlierRowOfTheFileFails() {
-    var result = run(HEADER + "/a;/x;\r\n/a;/y;\r\n", true, false);
-
-    assertThat(result.rows().get(1).outcome())
-        .as("outcome")
-        .isEqualTo(RedirectImportOutcome.COLLISION);
-  }
-
-  @Test
-  void testOverwriteDeactivatesStoredRule() {
-    when(this.ruleRepository.findActiveBySite("1")).thenReturn(List.of(existing("7", "/a")));
-
-    run(HEADER + "/a;/x;\r\n", false, true);
-
-    verify(this.ruleRepository)
-        .deactivate(org.mockito.ArgumentMatchers.eq("7"), any(Instant.class));
-  }
-
-  @Test
-  void testOverwriteIsReportedAsOverwrite() {
-    when(this.ruleRepository.findActiveBySite("1")).thenReturn(List.of(existing("7", "/a")));
-
-    var result = run(HEADER + "/a;/x;\r\n", true, true);
-
-    assertThat(result.rows().get(0).outcome())
-        .as("outcome")
-        .isEqualTo(RedirectImportOutcome.OVERWRITE);
-  }
-
-  @Test
-  void testOverwriteOfEarlierRowCreatesOnlyTheLaterOne() {
-    run(HEADER + "/a;/x;\r\n/a;/y;\r\n", false, true);
+  void testInvalidRowDoesNotStopTheOthers() {
+    run(HEADER + ";/x;;\r\n/b;/y;;\r\n", false);
 
     verify(this.ruleRepository, times(1)).create(any());
   }
 
   @Test
-  void testOverwriteNeedsRight() {
-    when(this.accessControl.isAllowOverwriteRedirects()).thenReturn(false);
-    when(this.ruleRepository.findActiveBySite("1")).thenReturn(List.of(existing("7", "/a")));
+  void testInvalidRowIsReportedWithLineAndReason() {
+    RedirectImportRow row = run(HEADER + "/a;/x;;\r\n/b;/y;;maybe\r\n", true).rows().get(1);
 
-    var result = run(HEADER + "/a;/x;\r\n", true, true);
+    assertThat(row)
+        .as("second row")
+        .extracting("line", "source", "outcome", "message")
+        .containsExactly(
+            3, "/b", RedirectImportOutcome.INVALID, "Invalid value 'maybe' for active");
+  }
 
-    assertThat(result.rows().get(0).outcome())
+  @Test
+  void testExistingActiveSourceIsSkipped() {
+    when(this.ruleRepository.findBySite("1")).thenReturn(List.of(stored("7", "/a", true)));
+
+    assertThat(outcomeOfRow(HEADER + "/A/;/x;;\r\n", 0))
         .as("outcome")
-        .isEqualTo(RedirectImportOutcome.INVALID);
+        .isEqualTo(RedirectImportOutcome.EXISTS);
+  }
+
+  @Test
+  void testExistingDeactivatedSourceIsSkipped() {
+    when(this.ruleRepository.findBySite("1")).thenReturn(List.of(stored("7", "/a", false)));
+
+    assertThat(outcomeOfRow(HEADER + "/a;/x;;\r\n", 0))
+        .as("outcome")
+        .isEqualTo(RedirectImportOutcome.EXISTS);
+  }
+
+  @Test
+  void testExistingSourceIsNotChanged() {
+    when(this.ruleRepository.findBySite("1")).thenReturn(List.of(stored("7", "/a", true)));
+
+    run(HEADER + "/a;/x;;\r\n", false);
+
+    verify(this.ruleRepository, never()).update(any());
+  }
+
+  @Test
+  void testRepeatedSourceInFileIsSkipped() {
+    assertThat(outcomeOfRow(HEADER + "/a;/x;;\r\n/a/;/y;;\r\n", 1))
+        .as("outcome")
+        .isEqualTo(RedirectImportOutcome.DUPLICATE);
+  }
+
+  @Test
+  void testSkippedRowsAreListedWithReason() {
+    when(this.ruleRepository.findBySite("1")).thenReturn(List.of(stored("7", "/a", true)));
+
+    assertThat(run(HEADER + "/a;/x;;\r\n/b;/y;;\r\n", true).skipped())
+        .as("skipped")
+        .extracting(RedirectImportRow::message)
+        .containsExactly("A rule with this source already exists");
+  }
+
+  private RedirectRule createdRule() {
+    ArgumentCaptor<RedirectRule> created = ArgumentCaptor.forClass(RedirectRule.class);
+    verify(this.ruleRepository).create(created.capture());
+    return created.getValue();
+  }
+
+  @Test
+  void testDeactivatedRowIsCreatedDeactivated() {
+    run(HEADER + "/a;/x;;false\r\n", false);
+
+    assertThat(createdRule().deactivatedSince()).as("deactivated since").isNotNull();
   }
 
   @Test
   void testPrefixRuleNeedsRight() {
     when(this.accessControl.isAllowPrefixRules()).thenReturn(false);
 
-    var result = run(HEADER + "/a;/x;prefix\r\n", true, false);
-
-    assertThat(result.rows().get(0).outcome())
+    assertThat(outcomeOfRow(HEADER + "/a;/x;prefix;\r\n", 0))
         .as("outcome")
         .isEqualTo(RedirectImportOutcome.INVALID);
   }
@@ -205,16 +213,14 @@ class ImportExportRedirectRulesTest {
     when(this.groupRepository.findBySite("1"))
         .thenReturn(List.of(RedirectGroup.builder().id("g1").siteId("1").name("Campaign").build()));
 
-    var result = run("source;target;group\r\n/a;/x;campaign\r\n", true, false);
-
-    assertThat(result.rows().get(0).outcome())
+    assertThat(outcomeOfRow("source;target;group\r\n/a;/x;campaign\r\n", 0))
         .as("outcome")
         .isEqualTo(RedirectImportOutcome.CREATE);
   }
 
   @Test
   void testImportAccessDenied() {
-    assertThatThrownBy(() -> this.importUseCase.importRules("2", HEADER, true, false))
+    assertThatThrownBy(() -> this.importUseCase.importRules("2", HEADER, true))
         .as("denied")
         .isInstanceOf(AccessDeniedException.class);
   }
@@ -223,23 +229,54 @@ class ImportExportRedirectRulesTest {
   void testImportUnknownSite() {
     when(this.accessControl.isAllowManageRedirects("3")).thenReturn(true);
 
-    assertThatThrownBy(() -> this.importUseCase.importRules("3", HEADER, true, false))
+    assertThatThrownBy(() -> this.importUseCase.importRules("3", HEADER, true))
         .as("unknown site")
         .isInstanceOf(InvalidRedirectRuleException.class);
   }
 
+  private String export() {
+    return new ExportRedirectRules(this.accessControl, this.ruleRepository, this.groupRepository)
+        .export("1");
+  }
+
   @Test
-  void testExportWritesRulesWithGroupName() {
+  void testExportWritesRulesWithGroupNameAndActive() {
     when(this.ruleRepository.findBySite("1"))
-        .thenReturn(List.of(existing("7", "/a").toBuilder().groupId("g1").build()));
+        .thenReturn(List.of(stored("7", "/a", true).toBuilder().groupId("g1").build()));
     when(this.groupRepository.findBySite("1"))
         .thenReturn(List.of(RedirectGroup.builder().id("g1").siteId("1").name("Campaign").build()));
 
-    assertThat(
-            new ExportRedirectRules(this.accessControl, this.ruleRepository, this.groupRepository)
-                .export("1"))
-        .as("csv")
-        .endsWith("/a;exact;42;301;;;Campaign\r\n");
+    assertThat(export()).as("csv").endsWith("/a;exact;42;301;;;Campaign;true\r\n");
+  }
+
+  @Test
+  void testExportPrefersActiveRuleOfSource() {
+    when(this.ruleRepository.findBySite("1"))
+        .thenReturn(List.of(stored("6", "/a", false), stored("7", "/A", true)));
+
+    assertThat(export()).as("csv").doesNotContain(";false\r\n");
+  }
+
+  @Test
+  void testExportKeepsLatestDeactivatedRuleOfSource() {
+    RedirectRule older = stored("6", "/a", false);
+    RedirectRule newer =
+        stored("7", "/a/", false).toBuilder()
+            .deactivatedSince(Instant.parse("2026-06-01T00:00:00Z"))
+            .build();
+    when(this.ruleRepository.findBySite("1")).thenReturn(List.of(older, newer));
+
+    assertThat(export().lines().skip(1).toList())
+        .as("rows")
+        .containsExactly("/a/;exact;42;301;;;;false");
+  }
+
+  @Test
+  void testReimportOfExportImportsNothing() {
+    when(this.ruleRepository.findBySite("1"))
+        .thenReturn(List.of(stored("6", "/a", false), stored("7", "/b", true)));
+
+    assertThat(run(export(), true).count(RedirectImportOutcome.CREATE)).as("created").isZero();
   }
 
   @Test
