@@ -1,5 +1,7 @@
 package com.sitepark.ies.publisher.core.redirect.domain.value;
 
+import com.sitepark.ies.publisher.core.redirect.domain.entity.RedirectRule;
+import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -53,5 +55,38 @@ public record RedirectRuleFilter(
    */
   public static RedirectRuleFilter all() {
     return new RedirectRuleFilter(null, null, false, null, null, null, 0, DEFAULT_LIMIT);
+  }
+
+  /**
+   * Checks whether a rule meets all criteria of the filter; the paging is not considered.
+   *
+   * @param rule the rule to check
+   * @return {@code true} if the rule matches
+   */
+  public boolean matches(RedirectRule rule) {
+    return this.groupMatches(rule) && this.attributesMatch(rule) && this.textMatches(rule);
+  }
+
+  private boolean groupMatches(RedirectRule rule) {
+    if (this.ungrouped) {
+      return rule.groupId() == null;
+    }
+    return this.groupId == null || this.groupId.equals(rule.groupId());
+  }
+
+  private boolean attributesMatch(RedirectRule rule) {
+    return (this.status == null || rule.status() == this.status)
+        && (this.matchType == null || rule.matchType() == this.matchType)
+        && (this.active == null || rule.active() == this.active);
+  }
+
+  private boolean textMatches(RedirectRule rule) {
+    if (this.text == null || this.text.isBlank()) {
+      return true;
+    }
+    String needle = this.text.trim().toLowerCase(Locale.ROOT);
+    String url = rule.target().url();
+    return rule.normalizedSource().contains(needle)
+        || (url != null && url.toLowerCase(Locale.ROOT).contains(needle));
   }
 }
