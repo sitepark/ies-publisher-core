@@ -80,4 +80,12 @@ public interface RedirectRuleRepository {
    * @param id the identifier of the rule
    */
   void remove(String id);
+
+  /**
+   * Deletes the rules of all sites that were deactivated before a point in time.
+   *
+   * @param before the rules deactivated before this time are deleted
+   * @return the number of deleted rules
+   */
+  int removeDeactivatedBefore(Instant before);
 }
