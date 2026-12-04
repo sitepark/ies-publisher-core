@@ -22,4 +22,13 @@ public interface SiteRepository {
    * @return the object identifiers of the sites, each once
    */
   List<String> findAll();
+
+  /**
+   * Returns the carrier articles of a site or microsite: the rules of the site are published where
+   * they are published.
+   *
+   * @param siteId the object identifier of the site or microsite
+   * @return the object identifiers of its carrier articles, empty if it has none
+   */
+  List<String> findCarriers(String siteId);
 }
