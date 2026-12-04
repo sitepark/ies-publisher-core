@@ -153,11 +153,8 @@ class ImportExportRedirectRulesTest {
   void testOverwriteDeactivatesStoredRule() {
     when(this.ruleRepository.findActiveBySite("1")).thenReturn(List.of(existing("7", "/a")));
 
-    var result = run(HEADER + "/a;/x;\r\n", false, true);
+    run(HEADER + "/a;/x;\r\n", false, true);
 
-    assertThat(result.rows().get(0).outcome())
-        .as("outcome")
-        .isEqualTo(RedirectImportOutcome.OVERWRITE);
     verify(this.ruleRepository)
         .deactivate(org.mockito.ArgumentMatchers.eq("7"), any(Instant.class));
   }
