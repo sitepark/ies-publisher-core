@@ -8,6 +8,9 @@ import static org.mockito.Mockito.when;
 import com.sitepark.ies.publisher.core.redirect.domain.entity.RedirectGroup;
 import com.sitepark.ies.publisher.core.redirect.domain.entity.RedirectRule;
 import com.sitepark.ies.publisher.core.redirect.domain.exception.RedirectNotFoundException;
+import com.sitepark.ies.publisher.core.redirect.domain.value.RedirectMatchType;
+import com.sitepark.ies.publisher.core.redirect.domain.value.RedirectRuleFilter;
+import com.sitepark.ies.publisher.core.redirect.domain.value.RedirectStatus;
 import com.sitepark.ies.publisher.core.redirect.domain.value.RedirectTarget;
 import com.sitepark.ies.publisher.core.redirect.port.AccessControl;
 import com.sitepark.ies.publisher.core.redirect.port.RedirectGroupRepository;
@@ -48,6 +51,175 @@ class GetRedirectReadTest {
     assertThat(new GetRedirectRules(this.accessControl, this.ruleRepository).get("1"))
         .as("rules")
         .containsExactly(rule());
+  }
+
+  private static RedirectRule.Builder ruleBuilder(String id, String source) {
+    return RedirectRule.builder()
+        .id(id)
+        .siteId("1")
+        .source(source)
+        .target(RedirectTarget.article("42"));
+  }
+
+  private static RedirectRuleFilter filter(
+      String text,
+      String groupId,
+      boolean ungrouped,
+      RedirectStatus status,
+      RedirectMatchType matchType,
+      Boolean active,
+      int offset,
+      int limit) {
+    return new RedirectRuleFilter(
+        text, groupId, ungrouped, status, matchType, active, offset, limit);
+  }
+
+  private List<String> findIds(RedirectRuleFilter filter) {
+    return new GetRedirectRules(this.accessControl, this.ruleRepository)
+        .find("1", filter).rules().stream().map(RedirectRule::id).toList();
+  }
+
+  private void givenRules() {
+    when(this.ruleRepository.findBySite("1"))
+        .thenReturn(
+            List.of(
+                ruleBuilder("1", "/Alt/Seite").groupId("g1").build(),
+                ruleBuilder("2", "/news")
+                    .target(RedirectTarget.url("https://Example.org/Ziel"))
+                    .status(RedirectStatus.FOUND)
+                    .matchType(RedirectMatchType.PREFIX)
+                    .build(),
+                ruleBuilder("3", "/alt/anderes").active(false).build()));
+  }
+
+  @Test
+  void testFindWithoutCriteriaReturnsAll() {
+    givenRules();
+
+    var page =
+        new GetRedirectRules(this.accessControl, this.ruleRepository)
+            .find("1", RedirectRuleFilter.all());
+
+    assertThat(page.rules()).as("rules").hasSize(3);
+  }
+
+  @Test
+  void testFindByTextIgnoresCaseInSource() {
+    givenRules();
+
+    assertThat(findIds(filter("ALT/", null, false, null, null, null, 0, 10)))
+        .as("source")
+        .containsExactly("1", "3");
+  }
+
+  @Test
+  void testFindByTextIgnoresCaseInUrl() {
+    givenRules();
+
+    assertThat(findIds(filter("example.org", null, false, null, null, null, 0, 10)))
+        .as("url")
+        .containsExactly("2");
+  }
+
+  @Test
+  void testFindByGroup() {
+    givenRules();
+
+    assertThat(findIds(filter(null, "g1", false, null, null, null, 0, 10)))
+        .as("group")
+        .containsExactly("1");
+  }
+
+  @Test
+  void testFindUngrouped() {
+    givenRules();
+
+    assertThat(findIds(filter(null, null, true, null, null, null, 0, 10)))
+        .as("ungrouped")
+        .containsExactly("2", "3");
+  }
+
+  @Test
+  void testFindByStatus() {
+    givenRules();
+
+    assertThat(findIds(filter(null, null, false, RedirectStatus.FOUND, null, null, 0, 10)))
+        .as("status")
+        .containsExactly("2");
+  }
+
+  @Test
+  void testFindByMatchType() {
+    givenRules();
+
+    assertThat(findIds(filter(null, null, false, null, RedirectMatchType.PREFIX, null, 0, 10)))
+        .as("match type")
+        .containsExactly("2");
+  }
+
+  @Test
+  void testFindDeactivated() {
+    givenRules();
+
+    assertThat(findIds(filter(null, null, false, null, null, false, 0, 10)))
+        .as("deactivated")
+        .containsExactly("3");
+  }
+
+  @Test
+  void testFindReturnsRequestedPage() {
+    givenRules();
+
+    var page =
+        new GetRedirectRules(this.accessControl, this.ruleRepository)
+            .find("1", filter(null, null, false, null, null, null, 1, 1));
+
+    assertThat(page.rules()).as("second page").extracting(RedirectRule::id).containsExactly("2");
+  }
+
+  @Test
+  void testFindCountsTotalIndependentOfPaging() {
+    givenRules();
+
+    var page =
+        new GetRedirectRules(this.accessControl, this.ruleRepository)
+            .find("1", filter(null, null, false, null, null, null, 1, 1));
+
+    assertThat(page.total()).as("total").isEqualTo(3);
+  }
+
+  @Test
+  void testFindBeyondTheEndIsEmpty() {
+    givenRules();
+
+    var page =
+        new GetRedirectRules(this.accessControl, this.ruleRepository)
+            .find("1", filter(null, null, false, null, null, null, 9, 5));
+
+    assertThat(page.rules()).as("beyond the end").isEmpty();
+  }
+
+  @Test
+  void testFilterRejectsNegativeOffset() {
+    assertThatThrownBy(() -> filter(null, null, false, null, null, null, -1, 10))
+        .as("offset")
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void testFilterRejectsTooLargeLimit() {
+    assertThatThrownBy(() -> filter(null, null, false, null, null, null, 0, 1001))
+        .as("limit")
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void testFindAccessDenied() {
+    var useCase = new GetRedirectRules(this.accessControl, this.ruleRepository);
+
+    assertThatThrownBy(() -> useCase.find("2", RedirectRuleFilter.all()))
+        .as("not allowed")
+        .isInstanceOf(AccessDeniedException.class);
   }
 
   @Test
