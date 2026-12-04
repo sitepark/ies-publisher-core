@@ -74,6 +74,20 @@ class RedirectRuleTest {
   }
 
   @Test
+  void testAliasToUrlIsRejected() {
+    assertThatThrownBy(
+            () -> rule().status(RedirectStatus.ALIAS).target(RedirectTarget.url("/new")).build())
+        .as("alias to a URL")
+        .isInstanceOf(InvalidRedirectRuleException.class);
+  }
+
+  @Test
+  void testAliasToArticleIsAccepted() {
+    RedirectRule r = rule().status(RedirectStatus.ALIAS).build();
+    assertThat(r.target()).as("target").isEqualTo(RedirectTarget.article("42"));
+  }
+
+  @Test
   void testUnlimitedRulesOverlap() {
     assertThat(rule().build().overlaps(rule().build())).as("overlap").isTrue();
   }

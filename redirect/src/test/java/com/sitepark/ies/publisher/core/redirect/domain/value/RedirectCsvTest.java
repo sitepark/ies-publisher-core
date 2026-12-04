@@ -220,9 +220,19 @@ class RedirectCsvTest {
   void testToRuleParsesAliasAndPrefix() {
     RedirectRule rule =
         RedirectCsv.toRule(
-            onlyRecord("source;target;status;matchType\r\n/a;/b;alias;PREFIX\r\n"), "1", Map.of());
+            onlyRecord("source;target;status;matchType\r\n/a;42;alias;PREFIX\r\n"), "1", Map.of());
 
     assertThat(rule.matchType()).as("match type").isEqualTo(RedirectMatchType.PREFIX);
+  }
+
+  @Test
+  void testToRuleRejectsAliasToUrl() {
+    assertThatThrownBy(
+            () ->
+                RedirectCsv.toRule(
+                    onlyRecord("source;target;status\r\n/a;/b;alias\r\n"), "1", Map.of()))
+        .as("alias to a URL")
+        .isInstanceOf(InvalidRedirectRuleException.class);
   }
 
   @Test

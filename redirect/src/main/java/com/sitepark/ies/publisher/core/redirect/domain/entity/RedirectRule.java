@@ -55,7 +55,8 @@ public record RedirectRule(
    * Validates the rule and derives the normalized source.
    *
    * @throws InvalidRedirectRuleException if a required value is missing, the source is too long,
-   *     the validity is inverted, or a time limit is set for a status other than 302 and 307
+   *     the validity is inverted, a time limit is set for a status other than 302 and 307, or an
+   *     alias points to a URL instead of an article
    */
   public RedirectRule {
     require(siteId, "Site ID");
@@ -73,6 +74,9 @@ public record RedirectRule(
     }
     if ((validFrom != null || validUntil != null) && !status.isTemporary()) {
       throw new InvalidRedirectRuleException("Only 302 and 307 redirects can be limited in time");
+    }
+    if (status == RedirectStatus.ALIAS && target.url() != null) {
+      throw new InvalidRedirectRuleException("An alias must point to an article, not to a URL");
     }
   }
 
