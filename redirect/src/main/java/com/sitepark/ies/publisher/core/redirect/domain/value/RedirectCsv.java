@@ -230,13 +230,11 @@ public final class RedirectCsv {
   }
 
   private static boolean activeFrom(String value) {
-    if (value.isEmpty() || "true".equalsIgnoreCase(value)) {
-      return true;
-    }
-    if ("false".equalsIgnoreCase(value)) {
-      return false;
-    }
-    throw new InvalidRedirectRuleException("Invalid value '" + value + "' for active");
+    return switch (value.toLowerCase(Locale.ROOT)) {
+      case "", "true" -> true;
+      case "false" -> false;
+      default -> throw new InvalidRedirectRuleException("Invalid value '" + value + "' for active");
+    };
   }
 
   private static String statusOf(RedirectStatus status) {

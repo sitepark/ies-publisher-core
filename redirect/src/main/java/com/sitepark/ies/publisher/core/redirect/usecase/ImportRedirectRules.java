@@ -82,13 +82,7 @@ public class ImportRedirectRules {
       throw new InvalidRedirectRuleException("Unknown site " + siteId);
     }
     List<RedirectCsv.Row> records = RedirectCsv.parse(csv);
-    Map<String, String> groupIds =
-        this.groupRepository.findBySite(siteId).stream()
-            .collect(
-                Collectors.toUnmodifiableMap(
-                    group -> group.name().toLowerCase(Locale.ROOT),
-                    group -> Objects.requireNonNull(group.id()),
-                    (first, second) -> first));
+    Map<String, String> groupIds = this.groupIdsByName(siteId);
     Set<String> stored =
         this.ruleRepository.findBySite(siteId).stream()
             .map(RedirectRule::normalizedSource)
@@ -99,22 +93,7 @@ public class ImportRedirectRules {
     List<RedirectImportRow> rows = new ArrayList<>();
     Instant now = Instant.now();
     for (RedirectCsv.Row record : records) {
-      String source = record.get("source");
-      try {
-        RedirectRule rule = RedirectCsv.toRule(record, siteId, groupIds);
-        RedirectImportOutcome outcome = this.outcome(rule, stored, inFile);
-        rows.add(new RedirectImportRow(record.line(), source, outcome, reason(outcome)));
-        if (outcome.isImported()) {
-          created.add(rule.active() ? rule : rule.deactivate(now));
-        }
-      } catch (InvalidRedirectRuleException e) {
-        rows.add(
-            new RedirectImportRow(
-                record.line(),
-                source,
-                RedirectImportOutcome.INVALID,
-                Objects.toString(e.getMessage(), "Invalid rule")));
-      }
+      rows.add(this.importRow(record, siteId, groupIds, stored, inFile, created, now));
     }
 
     if (!dryRun && !created.isEmpty()) {
@@ -122,6 +101,41 @@ public class ImportRedirectRules {
       this.publisher.republish(siteId);
     }
     return new RedirectImportResult(!dryRun, rows);
+  }
+
+  private Map<String, String> groupIdsByName(String siteId) {
+    return this.groupRepository.findBySite(siteId).stream()
+        .collect(
+            Collectors.toUnmodifiableMap(
+                group -> group.name().toLowerCase(Locale.ROOT),
+                group -> Objects.requireNonNull(group.id()),
+                (first, second) -> first));
+  }
+
+  /** Checks one row and adds its rule to {@code created} if it is imported. */
+  private RedirectImportRow importRow(
+      RedirectCsv.Row record,
+      String siteId,
+      Map<String, String> groupIds,
+      Set<String> stored,
+      Set<String> inFile,
+      List<RedirectRule> created,
+      Instant now) {
+    String source = record.get("source");
+    try {
+      RedirectRule rule = RedirectCsv.toRule(record, siteId, groupIds);
+      RedirectImportOutcome outcome = this.outcome(rule, stored, inFile);
+      if (outcome.isImported()) {
+        created.add(rule.active() ? rule : rule.deactivate(now));
+      }
+      return new RedirectImportRow(record.line(), source, outcome, reason(outcome));
+    } catch (InvalidRedirectRuleException e) {
+      return new RedirectImportRow(
+          record.line(),
+          source,
+          RedirectImportOutcome.INVALID,
+          Objects.toString(e.getMessage(), "Invalid rule"));
+    }
   }
 
   private RedirectImportOutcome outcome(RedirectRule rule, Set<String> stored, Set<String> inFile) {

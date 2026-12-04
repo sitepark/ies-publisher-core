@@ -190,13 +190,17 @@ class ChangeRedirectRulesTest {
         .isInstanceOf(RedirectRuleConflictException.class);
   }
 
+  private void moveIgnoringErrors(List<String> ids) {
+    assertThatThrownBy(() -> this.useCase.moveToGroup(ids, null)).as("rejected").isNotNull();
+  }
+
   @Test
   void testMoveRepublishesSiteOfRulesMovedBeforeConflict() {
     givenRule(rule("1", "1", true, "g1"));
     givenRule(rule("2", "2", true, "g1"));
     when(this.ruleRepository.update(any())).thenReturn(true, false);
 
-    assertThatThrownBy(() -> this.useCase.moveToGroup(List.of("1", "2"), null)).isNotNull();
+    moveIgnoringErrors(List.of("1", "2"));
 
     verify(this.publisher).republish("1");
   }
