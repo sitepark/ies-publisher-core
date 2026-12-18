@@ -14,9 +14,9 @@ class RedirectTargetStateTest {
   }
 
   @Test
-  void testArticleIdRequired() {
+  void testEntryIdRequired() {
     assertThatThrownBy(() -> new RedirectTargetState(null, RedirectTargetStatus.ONLINE))
-        .as("state without article")
+        .as("state without entry")
         .isInstanceOf(NullPointerException.class);
   }
 

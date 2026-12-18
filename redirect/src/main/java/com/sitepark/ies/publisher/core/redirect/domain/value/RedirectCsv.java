@@ -33,8 +33,8 @@ import org.jspecify.annotations.Nullable;
  * <p>Times are written as {@code yyyy-MM-dd HH:mm[:ss]} in the zone Europe/Berlin. When reading, an
  * ISO date, an ISO local date-time, a German date {@code dd.MM.yyyy[ HH:mm[:ss]]} (all in that
  * zone) or an ISO date-time with offset is accepted. A target consisting of digits only is an
- * article, anything else a URL. {@code active} is {@code true} or {@code false}; empty means
- * active. {@code queryString} is the query string appended to the URL of a target article; it is
+ * entry, anything else a URL. {@code active} is {@code true} or {@code false}; empty means
+ * active. {@code queryString} is the query string appended to the URL of a target entry; it is
  * optional, also as a column.
  */
 @SuppressWarnings({"PMD.GodClass", "PMD.TooManyMethods"}) // one place for the whole file format
@@ -211,10 +211,10 @@ public final class RedirectCsv {
 
   private static RedirectTarget targetFrom(String target, String queryString) {
     if (target.chars().allMatch(Character::isDigit)) {
-      return RedirectTarget.article(target, queryString);
+      return RedirectTarget.entry(target, queryString);
     }
     if (!queryString.isEmpty()) {
-      throw new InvalidRedirectRuleException("Only an article target can have a query string");
+      throw new InvalidRedirectRuleException("Only an entry target can have a query string");
     }
     return RedirectTarget.url(target);
   }
@@ -261,7 +261,7 @@ public final class RedirectCsv {
 
   private static String targetOf(RedirectTarget target) {
     String url = target.url();
-    return url != null ? url : String.valueOf(target.articleId());
+    return url != null ? url : String.valueOf(target.entryId());
   }
 
   private static String timeOf(@Nullable Instant time) {

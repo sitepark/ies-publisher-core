@@ -37,7 +37,7 @@ class RedirectRuleLifecycleTest {
         .id("5")
         .siteId("1")
         .source("/old")
-        .target(RedirectTarget.article("42"))
+        .target(RedirectTarget.entry("42"))
         .active(active)
         .build();
   }

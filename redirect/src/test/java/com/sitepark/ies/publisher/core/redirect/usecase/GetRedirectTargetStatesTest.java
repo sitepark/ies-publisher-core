@@ -39,18 +39,18 @@ class GetRedirectTargetStatesTest {
     return siteRepository;
   }
 
-  /** A repository that knows the channels of the given articles, every other article is missing. */
+  /** A repository that knows the channels of the given entries, every other entry is missing. */
   private static RedirectTargetRepository published(Map<String, Set<String>> channels) {
-    return (Collection<String> articleIds) ->
-        articleIds.stream()
+    return (Collection<String> entryIds) ->
+        entryIds.stream()
             .filter(channels::containsKey)
             .collect(Collectors.toUnmodifiableMap(Function.identity(), channels::get));
   }
 
   private static List<RedirectTargetState> states(
-      SiteRepository siteRepository, Map<String, Set<String>> channels, String... articles) {
+      SiteRepository siteRepository, Map<String, Set<String>> channels, String... entries) {
     return new GetRedirectTargetStates(allowed(), siteRepository, published(channels))
-        .get(SITE, List.of(articles));
+        .get(SITE, List.of(entries));
   }
 
   @Test
@@ -91,7 +91,7 @@ class GetRedirectTargetStatesTest {
   }
 
   @Test
-  void testEachArticleOnceInTheOrderAskedFor() {
+  void testEachEntryOnceInTheOrderAskedFor() {
     Map<String, Set<String>> channels = Map.of("1", Set.of("4"), "2", Set.of());
 
     assertThat(states(carriers(), channels, "2", "1", "2"))
@@ -102,16 +102,16 @@ class GetRedirectTargetStatesTest {
   }
 
   @Test
-  void testNoArticles() {
+  void testNoEntries() {
     RedirectTargetRepository repository = mock();
 
     assertThat(new GetRedirectTargetStates(allowed(), carriers(), repository).get(SITE, List.of()))
-        .as("no articles asked for")
+        .as("no entries asked for")
         .isEmpty();
   }
 
   @Test
-  void testNoArticlesDoesNotAskTheRepository() {
+  void testNoEntriesDoesNotAskTheRepository() {
     RedirectTargetRepository repository = mock();
 
     new GetRedirectTargetStates(allowed(), carriers(), repository).get(SITE, List.of());
@@ -120,15 +120,15 @@ class GetRedirectTargetStatesTest {
   }
 
   @Test
-  void testTooManyArticles() {
+  void testTooManyEntries() {
     List<String> ids =
-        IntStream.rangeClosed(0, GetRedirectTargetStates.MAX_ARTICLES)
+        IntStream.rangeClosed(0, GetRedirectTargetStates.MAX_ENTRIES)
             .mapToObj(String::valueOf)
             .toList();
     GetRedirectTargetStates useCase = new GetRedirectTargetStates(allowed(), carriers(), mock());
 
     assertThatThrownBy(() -> useCase.get(SITE, ids))
-        .as("more articles than allowed")
+        .as("more entries than allowed")
         .isInstanceOf(InvalidRedirectRuleException.class);
   }
 

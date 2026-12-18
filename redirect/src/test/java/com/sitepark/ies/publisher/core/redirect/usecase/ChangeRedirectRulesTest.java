@@ -38,7 +38,7 @@ class ChangeRedirectRulesTest {
         .id(id)
         .siteId(siteId)
         .source("/old" + id)
-        .target(RedirectTarget.article("42"))
+        .target(RedirectTarget.entry("42"))
         .active(active)
         .groupId(groupId)
         .build();

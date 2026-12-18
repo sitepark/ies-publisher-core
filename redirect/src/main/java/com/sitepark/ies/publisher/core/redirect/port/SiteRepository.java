@@ -5,7 +5,7 @@ import java.util.Optional;
 
 /**
  * Provides the sites and microsites redirects can belong to. These are the ones that have a carrier
- * article for the redirect rules; editors create the article by hand.
+ * entry for the redirect rules; editors create the entry by hand.
  */
 public interface SiteRepository {
 
@@ -13,7 +13,7 @@ public interface SiteRepository {
    * Returns whether redirects can belong to a site or microsite.
    *
    * @param siteId the object identifier of the site or microsite
-   * @return {@code true} if it exists and has a carrier article
+   * @return {@code true} if it exists and has a carrier entry
    */
   boolean exists(String siteId);
 
@@ -25,20 +25,20 @@ public interface SiteRepository {
   List<String> findAll();
 
   /**
-   * Returns the carrier articles of a site or microsite: the rules of the site are published where
+   * Returns the carrier entries of a site or microsite: the rules of the site are published where
    * they are published.
    *
    * @param siteId the object identifier of the site or microsite
-   * @return the object identifiers of its carrier articles, empty if it has none
+   * @return the object identifiers of its carrier entries, empty if it has none
    */
   List<String> findCarriers(String siteId);
 
   /**
-   * Returns the site or microsite the redirects of an article belong to: the nearest one above the
-   * article that has a carrier article.
+   * Returns the site or microsite the redirects of an entry belong to: the nearest one above the
+   * entry that has a carrier entry.
    *
-   * @param articleId the object identifier of the article
-   * @return the object identifier of the site, or empty if no site above the article has one
+   * @param entryId the object identifier of the entry
+   * @return the object identifier of the site, or empty if no site above the entry has one
    */
-  Optional<String> findSiteOf(String articleId);
+  Optional<String> findSiteOf(String entryId);
 }

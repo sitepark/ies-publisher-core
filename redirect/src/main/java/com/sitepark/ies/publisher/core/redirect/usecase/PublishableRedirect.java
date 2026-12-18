@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
  * @param source the normalized source
  * @param matchType whether the source must equal or only start the request path
  * @param status how requests are answered
- * @param target the article or URL to redirect to
+ * @param target the entry or URL to redirect to
  * @param groupName the name of the rule's group, or {@code null}
  */
 public record PublishableRedirect(

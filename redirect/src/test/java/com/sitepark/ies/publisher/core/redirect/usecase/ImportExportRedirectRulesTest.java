@@ -45,7 +45,7 @@ class ImportExportRedirectRulesTest {
         .id(id)
         .siteId("1")
         .source(source)
-        .target(RedirectTarget.article("42"))
+        .target(RedirectTarget.entry("42"))
         .active(active)
         .deactivatedSince(active ? null : Instant.parse("2026-01-01T00:00:00Z"))
         .build();

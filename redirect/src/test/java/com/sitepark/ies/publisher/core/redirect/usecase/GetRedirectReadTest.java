@@ -32,7 +32,7 @@ class GetRedirectReadTest {
         .id("5")
         .siteId("1")
         .source("/old")
-        .target(RedirectTarget.article("42"))
+        .target(RedirectTarget.entry("42"))
         .build();
   }
 
@@ -58,7 +58,7 @@ class GetRedirectReadTest {
         .id(id)
         .siteId("1")
         .source(source)
-        .target(RedirectTarget.article("42"));
+        .target(RedirectTarget.entry("42"));
   }
 
   private static RedirectRuleFilter filter(
@@ -277,7 +277,7 @@ class GetRedirectReadTest {
         RedirectRule.builder()
             .siteId("1")
             .source("/" + "a".repeat(RedirectRule.MAX_SOURCE_LENGTH))
-            .target(RedirectTarget.article("42"));
+            .target(RedirectTarget.entry("42"));
 
     assertThatThrownBy(builder::build)
         .as("source of 501 characters")

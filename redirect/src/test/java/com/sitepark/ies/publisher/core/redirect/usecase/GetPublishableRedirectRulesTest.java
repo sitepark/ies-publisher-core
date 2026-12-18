@@ -39,7 +39,7 @@ class GetPublishableRedirectRulesTest {
         .id(source)
         .siteId("1")
         .source(source)
-        .target(RedirectTarget.article("42"));
+        .target(RedirectTarget.entry("42"));
   }
 
   @Test
