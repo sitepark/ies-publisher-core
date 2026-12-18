@@ -42,6 +42,14 @@ public interface RedirectRuleRepository {
   List<RedirectRule> findBySite(String siteId);
 
   /**
+   * Returns all rules that point to an article, active and deactivated ones, of all sites.
+   *
+   * @param articleId the object identifier of the target article
+   * @return the rules, ordered by identifier
+   */
+  List<RedirectRule> findByTargetArticle(String articleId);
+
+  /**
    * Returns how many rules belong to a group.
    *
    * @param groupId the identifier of the group

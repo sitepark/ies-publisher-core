@@ -1,6 +1,7 @@
 package com.sitepark.ies.publisher.core.redirect.port;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Provides the sites and microsites redirects can belong to. These are the ones that have a carrier
@@ -31,4 +32,13 @@ public interface SiteRepository {
    * @return the object identifiers of its carrier articles, empty if it has none
    */
   List<String> findCarriers(String siteId);
+
+  /**
+   * Returns the site or microsite the redirects of an article belong to: the nearest one above the
+   * article that has a carrier article.
+   *
+   * @param articleId the object identifier of the article
+   * @return the object identifier of the site, or empty if no site above the article has one
+   */
+  Optional<String> findSiteOf(String articleId);
 }
