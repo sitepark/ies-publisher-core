@@ -70,14 +70,11 @@ public class StoreEntryRedirectRule {
    */
   public String create(
       String entryId, String source, RedirectStatus status, @Nullable String queryString) {
-    String siteId =
-        this.siteRepository
-            .findSiteOf(entryId)
-            .orElseThrow(
-                () ->
-                    new InvalidRedirectRuleException(
-                        "The entry does not belong to a site with redirects"));
+    String siteId = this.siteRepository.findSiteOf(entryId).orElse(null);
     this.rights.checkWrite(entryId, siteId);
+    if (siteId == null) {
+      throw new InvalidRedirectRuleException("The entry does not belong to a site with redirects");
+    }
     if (!STATUSES.contains(status)) {
       throw new InvalidRedirectRuleException("Only alias, 301 and 302 are allowed for an entry");
     }
