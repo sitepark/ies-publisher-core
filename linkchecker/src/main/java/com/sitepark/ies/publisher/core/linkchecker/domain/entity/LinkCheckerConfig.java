@@ -1,11 +1,17 @@
 package com.sitepark.ies.publisher.core.linkchecker.domain.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.sitepark.ies.publisher.core.linkchecker.domain.exception.InvalidLinkCheckerConfigException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-/** Configuration controlling whether, how and when the link checker runs. */
+/**
+ * Configuration controlling whether and how the link checker runs. When it runs by itself is the
+ * schedule of its task in the scheduling of the IES.
+ */
+// configurations stored before 2.0.0 still contain their own schedule
+@JsonIgnoreProperties("scheduling")
 public final class LinkCheckerConfig {
 
   private final boolean enabled;
@@ -13,8 +19,6 @@ public final class LinkCheckerConfig {
   private final int parallel;
 
   private final int timeout;
-
-  private final Scheduling scheduling;
 
   private final List<LinkCheckerExcludePattern> excludes;
 
@@ -28,7 +32,6 @@ public final class LinkCheckerConfig {
     this.enabled = builder.enabled;
     this.parallel = builder.parallel;
     this.timeout = builder.timeout;
-    this.scheduling = builder.scheduling;
     this.excludes = List.copyOf(builder.excludes);
   }
 
@@ -60,15 +63,6 @@ public final class LinkCheckerConfig {
   }
 
   /**
-   * Returns the scheduling strategy that triggers automatic checks.
-   *
-   * @return the scheduling strategy
-   */
-  public Scheduling getScheduling() {
-    return this.scheduling;
-  }
-
-  /**
    * Returns the patterns excluding matching URLs from being checked.
    *
    * @return the exclude patterns
@@ -97,7 +91,7 @@ public final class LinkCheckerConfig {
 
   @Override
   public int hashCode() {
-    return Objects.hash(this.enabled, this.timeout, this.parallel, this.scheduling, this.excludes);
+    return Objects.hash(this.enabled, this.timeout, this.parallel, this.excludes);
   }
 
   @Override
@@ -110,7 +104,6 @@ public final class LinkCheckerConfig {
     return this.enabled == that.enabled
         && this.timeout == that.timeout
         && this.parallel == that.parallel
-        && Objects.equals(this.scheduling, that.scheduling)
         && Objects.equals(this.excludes, that.excludes);
   }
 
@@ -122,8 +115,6 @@ public final class LinkCheckerConfig {
         + parallel
         + ", timeout="
         + timeout
-        + ", scheduling="
-        + scheduling
         + ", excludes="
         + excludes
         + "]";
@@ -138,8 +129,6 @@ public final class LinkCheckerConfig {
     private int parallel = MIN_PARALLEL;
 
     private int timeout;
-
-    private Scheduling scheduling;
 
     private final List<LinkCheckerExcludePattern> excludes = new ArrayList<>();
 
@@ -156,7 +145,6 @@ public final class LinkCheckerConfig {
       this.parallel = instance.parallel;
       this.timeout = instance.timeout;
       this.excludes.addAll(instance.excludes);
-      this.scheduling = instance.scheduling;
     }
 
     /**
@@ -167,17 +155,6 @@ public final class LinkCheckerConfig {
      */
     public Builder enabled(boolean enabled) {
       this.enabled = enabled;
-      return this;
-    }
-
-    /**
-     * Sets the scheduling strategy.
-     *
-     * @param scheduling the scheduling strategy triggering automatic checks
-     * @return this builder for chaining
-     */
-    public Builder scheduling(Scheduling scheduling) {
-      this.scheduling = scheduling;
       return this;
     }
 
@@ -244,12 +221,8 @@ public final class LinkCheckerConfig {
      * Builds a new {@link LinkCheckerConfig} instance from this builder.
      *
      * @return the built instance
-     * @throws InvalidLinkCheckerConfigException if no scheduling is set
      */
     public LinkCheckerConfig build() {
-      if (this.scheduling == null) {
-        throw new InvalidLinkCheckerConfigException("Scheduling is required");
-      }
       return new LinkCheckerConfig(this);
     }
   }

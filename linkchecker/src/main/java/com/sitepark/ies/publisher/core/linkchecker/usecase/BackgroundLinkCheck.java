@@ -68,6 +68,26 @@ public class BackgroundLinkCheck {
    * @return BackgroundExecution ID that can be used to track the progress
    */
   public String backgroundLinkCheck(LinkCheckerLinkFilter filter) {
+    return this.start(filter, LinkCheckerBackgroundExecution.builder());
+  }
+
+  /**
+   * Checks all links for a scheduled task with the help of a background operation.
+   *
+   * @param taskId the id of the scheduled task that starts the check
+   * @param onFinished runs once the check ended, whether it was done, failed or canceled
+   * @return BackgroundExecution ID that can be used to track the progress
+   * @throws LinkCheckerDisabledException if the link checker is disabled; then {@code onFinished}
+   *     does not run
+   */
+  public String backgroundLinkCheck(String taskId, Runnable onFinished) {
+    return this.start(
+        LinkCheckerLinkFilter.builder().build(),
+        LinkCheckerBackgroundExecution.builder().taskId(taskId).onFinished(onFinished));
+  }
+
+  private String start(
+      LinkCheckerLinkFilter filter, LinkCheckerBackgroundExecution.Builder builder) {
 
     if (!this.accessControl.isAllowRunLinkChecker()) {
       throw new AccessDeniedException("Not allowed to run link checker");
@@ -87,7 +107,7 @@ public class BackgroundLinkCheck {
     List<LinkCheckerLink> linksToCheck = this.publishedExternalLinkRepository.getLinks(filter);
 
     LinkCheckerBackgroundExecution execution =
-        LinkCheckerBackgroundExecution.builder()
+        builder
             .parallel(config.getParallel())
             .topic("publisher", "link-checker")
             .links(linksToCheck)

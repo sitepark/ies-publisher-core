@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.jparams.verifier.tostring.NameStyle;
 import com.jparams.verifier.tostring.ToStringVerifier;
 import java.util.List;
+import java.util.Optional;
 import nl.jqno.equalsverifier.EqualsVerifier;
 import org.junit.jupiter.api.Test;
 
@@ -72,6 +73,32 @@ class LinkCheckerBackgroundExecutionTest {
         LinkCheckerBackgroundExecution.builder().topic("test").operation(link -> {}).build();
 
     assertNotNull(execution.getOperation(), "operation not set");
+  }
+
+  @Test
+  void testWithoutTask() {
+    LinkCheckerBackgroundExecution execution =
+        LinkCheckerBackgroundExecution.builder().topic("test").build();
+
+    assertEquals(Optional.empty(), execution.getTaskId(), "a check by a user has no task");
+  }
+
+  @Test
+  void testTask() {
+    Runnable onFinished = () -> {};
+    LinkCheckerBackgroundExecution execution =
+        LinkCheckerBackgroundExecution.builder()
+            .topic("test")
+            .taskId("7")
+            .onFinished(onFinished)
+            .build()
+            .toBuilder()
+            .build();
+
+    assertEquals(
+        List.of(Optional.of("7"), Optional.of(onFinished)),
+        List.of(execution.getTaskId(), execution.getOnFinished()),
+        "task and callback must be kept");
   }
 
   @Test
