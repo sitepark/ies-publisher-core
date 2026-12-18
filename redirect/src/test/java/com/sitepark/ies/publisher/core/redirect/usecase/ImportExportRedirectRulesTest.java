@@ -247,7 +247,7 @@ class ImportExportRedirectRulesTest {
     when(this.groupRepository.findBySite("1"))
         .thenReturn(List.of(RedirectGroup.builder().id("g1").siteId("1").name("Campaign").build()));
 
-    assertThat(export()).as("csv").endsWith("/a;exact;42;301;;;Campaign;true\r\n");
+    assertThat(export()).as("csv").endsWith("/a;exact;42;301;;;Campaign;true;\r\n");
   }
 
   @Test
@@ -255,7 +255,7 @@ class ImportExportRedirectRulesTest {
     when(this.ruleRepository.findBySite("1"))
         .thenReturn(List.of(stored("6", "/a", false), stored("7", "/A", true)));
 
-    assertThat(export()).as("csv").doesNotContain(";false\r\n");
+    assertThat(export()).as("csv").doesNotContain(";false;\r\n");
   }
 
   @Test
@@ -269,7 +269,7 @@ class ImportExportRedirectRulesTest {
 
     assertThat(export().lines().skip(1).toList())
         .as("rows")
-        .containsExactly("/a/;exact;42;301;;;;false");
+        .containsExactly("/a/;exact;42;301;;;;false;");
   }
 
   @Test
@@ -303,7 +303,7 @@ class ImportExportRedirectRulesTest {
 
     assertThat(exportUseCase().export("1", onlyActive).lines().skip(1).toList())
         .as("rows")
-        .containsExactly("/a;exact;42;301;;;;true");
+        .containsExactly("/a;exact;42;301;;;;true;");
   }
 
   @Test
@@ -324,7 +324,7 @@ class ImportExportRedirectRulesTest {
 
     assertThat(exportUseCase().export("1", List.of("6", "8", "99")).lines().skip(1).toList())
         .as("rows")
-        .containsExactly("/a;exact;42;301;;;;true", "/c;exact;42;301;;;;true");
+        .containsExactly("/a;exact;42;301;;;;true;", "/c;exact;42;301;;;;true;");
   }
 
   @Test

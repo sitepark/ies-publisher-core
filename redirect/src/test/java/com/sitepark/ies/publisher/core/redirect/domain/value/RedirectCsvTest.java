@@ -22,7 +22,8 @@ class RedirectCsvTest {
   void testFormatStartsWithBomAndHeader() {
     assertThat(RedirectCsv.format(List.of(), Map.of()))
         .as("empty export")
-        .isEqualTo("﻿source;matchType;target;status;validFrom;validUntil;group;active\r\n");
+        .isEqualTo(
+            "﻿source;matchType;target;status;validFrom;validUntil;group;active;queryString\r\n");
   }
 
   @Test
@@ -40,7 +41,7 @@ class RedirectCsvTest {
 
     assertThat(RedirectCsv.format(List.of(rule), Map.of("g1", "Campaign")))
         .as("row")
-        .endsWith("/old;exact;42;302;2026-12-04 10:00;;Campaign;true\r\n");
+        .endsWith("/old;exact;42;302;2026-12-04 10:00;;Campaign;true;\r\n");
   }
 
   @Test
@@ -214,6 +215,64 @@ class RedirectCsvTest {
     RedirectRule rule = RedirectCsv.toRule(onlyRecord(HEADER + "/a;42\r\n"), "1", Map.of());
 
     assertThat(rule.target()).as("target").isEqualTo(RedirectTarget.article("42"));
+  }
+
+  @Test
+  void testFormatWritesQueryStringOfArticle() {
+    RedirectRule rule =
+        RedirectRule.builder()
+            .siteId("1")
+            .source("/short")
+            .target(RedirectTarget.article("42", "tab=2&lang=de"))
+            .status(RedirectStatus.ALIAS)
+            .build();
+
+    assertThat(RedirectCsv.format(List.of(rule), Map.of()))
+        .as("row")
+        .endsWith("/short;exact;42;alias;;;;true;tab=2&lang=de\r\n");
+  }
+
+  @Test
+  void testParseReadsWrittenQueryString() {
+    RedirectRule rule =
+        RedirectRule.builder()
+            .siteId("1")
+            .source("/short")
+            .target(RedirectTarget.article("42", "a=1;b=2"))
+            .build();
+
+    RedirectCsv.Row record = onlyRecord(RedirectCsv.format(List.of(rule), Map.of()));
+
+    assertThat(RedirectCsv.toRule(record, "1", Map.of()).target())
+        .as("round trip")
+        .isEqualTo(rule.target());
+  }
+
+  @Test
+  void testToRuleRemovesLeadingQuestionMarkOfQueryString() {
+    RedirectRule rule =
+        RedirectCsv.toRule(
+            onlyRecord("source;target;queryString\r\n/a;42;?x=1\r\n"), "1", Map.of());
+
+    assertThat(rule.target()).as("target").isEqualTo(RedirectTarget.article("42", "x=1"));
+  }
+
+  @Test
+  void testToRuleTreatsEmptyQueryStringAsNone() {
+    RedirectRule rule =
+        RedirectCsv.toRule(onlyRecord("source;target;queryString\r\n/a;42;\r\n"), "1", Map.of());
+
+    assertThat(rule.target().queryString()).as("query string").isNull();
+  }
+
+  @Test
+  void testToRuleRejectsQueryStringForUrl() {
+    assertThatThrownBy(
+            () ->
+                RedirectCsv.toRule(
+                    onlyRecord("source;target;queryString\r\n/a;/b;x=1\r\n"), "1", Map.of()))
+        .as("query string for a URL")
+        .isInstanceOf(InvalidRedirectRuleException.class);
   }
 
   @Test

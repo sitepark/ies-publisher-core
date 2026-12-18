@@ -24,7 +24,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The CSV format of redirect rules: a header line, then one rule per line with the columns {@code
- * source;matchType;target;status;validFrom;validUntil;group;active}. The delimiter is a semicolon;
+ * source;matchType;target;status;validFrom;validUntil;group;active;queryString}. The delimiter is a
+ * semicolon;
  * a comma is accepted when reading. Fields containing the delimiter, quotes or line breaks are
  * enclosed in quotes; a field that a spreadsheet would take for a formula is written with a leading
  * apostrophe, which is removed again when reading.
@@ -33,7 +34,8 @@ import org.jspecify.annotations.Nullable;
  * ISO date, an ISO local date-time, a German date {@code dd.MM.yyyy[ HH:mm[:ss]]} (all in that
  * zone) or an ISO date-time with offset is accepted. A target consisting of digits only is an
  * article, anything else a URL. {@code active} is {@code true} or {@code false}; empty means
- * active.
+ * active. {@code queryString} is the query string appended to the URL of a target article; it is
+ * optional, also as a column.
  */
 @SuppressWarnings({"PMD.GodClass", "PMD.TooManyMethods"}) // one place for the whole file format
 public final class RedirectCsv {
@@ -41,7 +43,15 @@ public final class RedirectCsv {
   /** The columns in the order they are written. */
   public static final List<String> COLUMNS =
       List.of(
-          "source", "matchType", "target", "status", "validFrom", "validUntil", "group", "active");
+          "source",
+          "matchType",
+          "target",
+          "status",
+          "validFrom",
+          "validUntil",
+          "group",
+          "active",
+          "queryString");
 
   /** The most rows a file may have. */
   public static final int MAX_ROWS = 5000;
@@ -107,7 +117,8 @@ public final class RedirectCsv {
               timeOf(rule.validFrom()),
               timeOf(rule.validUntil()),
               groupId == null ? "" : groupNames.getOrDefault(groupId, ""),
-              String.valueOf(rule.active()));
+              String.valueOf(rule.active()),
+              Objects.toString(rule.target().queryString(), ""));
       out.append(String.join(";", fields.stream().map(RedirectCsv::quote).toList())).append("\r\n");
     }
     return out.toString();
@@ -187,10 +198,7 @@ public final class RedirectCsv {
           .groupId(groupId)
           .source(record.get("source"))
           .matchType(matchTypeOf(record.get("matchType")))
-          .target(
-              target.chars().allMatch(Character::isDigit)
-                  ? RedirectTarget.article(target)
-                  : RedirectTarget.url(target))
+          .target(targetFrom(target, record.get("queryString")))
           .status(statusFrom(record.get("status")))
           .validFrom(timeFrom(record.get("validFrom")))
           .validUntil(timeFrom(record.get("validUntil")))
@@ -199,6 +207,16 @@ public final class RedirectCsv {
     } catch (IllegalArgumentException e) {
       throw invalid(Objects.toString(e.getMessage(), "Invalid rule"), e);
     }
+  }
+
+  private static RedirectTarget targetFrom(String target, String queryString) {
+    if (target.chars().allMatch(Character::isDigit)) {
+      return RedirectTarget.article(target, queryString);
+    }
+    if (!queryString.isEmpty()) {
+      throw new InvalidRedirectRuleException("Only an article target can have a query string");
+    }
+    return RedirectTarget.url(target);
   }
 
   private static String canonicalColumn(String name) {
