@@ -4,7 +4,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
 
 /** Description of a link check to be run asynchronously as a background operation. */
 public final class LinkCheckerBackgroundExecution {
@@ -17,11 +19,17 @@ public final class LinkCheckerBackgroundExecution {
 
   private final Consumer<LinkCheckerLink> operation;
 
+  private final @Nullable String taskId;
+
+  private final @Nullable Runnable onFinished;
+
   private LinkCheckerBackgroundExecution(Builder builder) {
     this.parallel = builder.parallel;
     this.topic = builder.topic;
     this.links = List.copyOf(builder.links);
     this.operation = builder.operation;
+    this.taskId = builder.taskId;
+    this.onFinished = builder.onFinished;
   }
 
   /**
@@ -60,9 +68,33 @@ public final class LinkCheckerBackgroundExecution {
     return this.operation;
   }
 
+  /**
+   * Returns the id of the scheduled task that started this execution.
+   *
+   * @return the id of the task, empty for a check started by a user
+   */
+  public Optional<String> getTaskId() {
+    return Optional.ofNullable(this.taskId);
+  }
+
+  /**
+   * Returns what runs once the execution ended, whether it was done, failed or canceled.
+   *
+   * @return the callback, empty if none is set
+   */
+  public Optional<Runnable> getOnFinished() {
+    return Optional.ofNullable(this.onFinished);
+  }
+
   @Override
   public int hashCode() {
-    return Objects.hash(this.parallel, Arrays.hashCode(this.topic), this.links, this.operation);
+    return Objects.hash(
+        this.parallel,
+        Arrays.hashCode(this.topic),
+        this.links,
+        this.operation,
+        this.taskId,
+        this.onFinished);
   }
 
   @Override
@@ -75,7 +107,9 @@ public final class LinkCheckerBackgroundExecution {
     return Arrays.equals(this.topic, that.topic)
         && this.parallel == that.parallel
         && Objects.equals(this.links, that.links)
-        && Objects.equals(this.operation, that.operation);
+        && Objects.equals(this.operation, that.operation)
+        && Objects.equals(this.taskId, that.taskId)
+        && Objects.equals(this.onFinished, that.onFinished);
   }
 
   @Override
@@ -88,6 +122,10 @@ public final class LinkCheckerBackgroundExecution {
         + links
         + ", operation="
         + operation
+        + ", taskId="
+        + taskId
+        + ", onFinished="
+        + onFinished
         + "]";
   }
 
@@ -121,6 +159,10 @@ public final class LinkCheckerBackgroundExecution {
 
     private Consumer<LinkCheckerLink> operation;
 
+    private @Nullable String taskId;
+
+    private @Nullable Runnable onFinished;
+
     private Builder() {}
 
     private Builder(LinkCheckerBackgroundExecution instance) {
@@ -128,6 +170,8 @@ public final class LinkCheckerBackgroundExecution {
       this.topic = instance.topic;
       this.links.addAll(instance.links);
       this.operation = instance.operation;
+      this.taskId = instance.taskId;
+      this.onFinished = instance.onFinished;
     }
 
     /**
@@ -198,6 +242,30 @@ public final class LinkCheckerBackgroundExecution {
     public Builder operation(Consumer<LinkCheckerLink> operation) {
       Objects.requireNonNull(operation, "operation is null");
       this.operation = operation;
+      return this;
+    }
+
+    /**
+     * Sets the id of the scheduled task that starts this execution.
+     *
+     * @param taskId the id of the task
+     * @return this builder for chaining
+     */
+    public Builder taskId(String taskId) {
+      Objects.requireNonNull(taskId, "taskId is null");
+      this.taskId = taskId;
+      return this;
+    }
+
+    /**
+     * Sets what runs once the execution ended, whether it was done, failed or canceled.
+     *
+     * @param onFinished the callback
+     * @return this builder for chaining
+     */
+    public Builder onFinished(Runnable onFinished) {
+      Objects.requireNonNull(onFinished, "onFinished is null");
+      this.onFinished = onFinished;
       return this;
     }
 

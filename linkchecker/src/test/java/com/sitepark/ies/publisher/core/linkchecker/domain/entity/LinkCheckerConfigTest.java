@@ -31,7 +31,6 @@ class LinkCheckerConfigTest {
         LinkCheckerConfig.builder()
             .parallel(3)
             .timeout(10)
-            .scheduling(DailyScheduling.builder().startTime(3, 0).build())
             .exclude(new LinkCheckerExcludePattern(LinkCheckerExcludePatternType.REGEX, ".*\\.pdf"))
             .build()
             .toBuilder()
@@ -42,7 +41,6 @@ class LinkCheckerConfigTest {
         LinkCheckerConfig.builder()
             .parallel(3)
             .timeout(20)
-            .scheduling(DailyScheduling.builder().startTime(3, 0).build())
             .exclude(new LinkCheckerExcludePattern(LinkCheckerExcludePatternType.REGEX, ".*\\.pdf"))
             .build();
     assertEquals(expected, config, "Unexpected config after toBuilder");
@@ -51,7 +49,6 @@ class LinkCheckerConfigTest {
   @Test
   void testBuilderReuseDoesNotChangeBuiltConfig() {
     LinkCheckerConfig.Builder builder = LinkCheckerConfig.builder();
-    builder.scheduling(DailyScheduling.builder().startTime(3, 0).build());
     LinkCheckerConfig config = builder.build();
     builder.exclude(new LinkCheckerExcludePattern(LinkCheckerExcludePatternType.CONTAINS, "x"));
     assertEquals(0, config.getExcludes().size(), "A built config must not change with its builder");
@@ -61,19 +58,8 @@ class LinkCheckerConfigTest {
   void testParallelDefaultsToMinimum() {
     assertEquals(
         LinkCheckerConfig.MIN_PARALLEL,
-        LinkCheckerConfig.builder()
-            .scheduling(DailyScheduling.builder().startTime(3, 0).build())
-            .build()
-            .getParallel(),
+        LinkCheckerConfig.builder().build().getParallel(),
         "Unset parallel must not be 0");
-  }
-
-  @Test
-  void testSchedulingIsRequired() {
-    assertThrows(
-        InvalidLinkCheckerConfigException.class,
-        () -> LinkCheckerConfig.builder().build(),
-        "A config without scheduling must be rejected");
   }
 
   @Test
@@ -107,14 +93,13 @@ class LinkCheckerConfigTest {
             .enabled(true)
             .parallel(3)
             .timeout(10)
-            .scheduling(DailyScheduling.builder().startTime(3, 0).build())
             .exclude(new LinkCheckerExcludePattern(LinkCheckerExcludePatternType.REGEX, ".*\\.pdf"))
             .build();
 
     String json = mapper.writeValueAsString(config);
 
     assertEquals(
-        "{\"enabled\":true,\"parallel\":3,\"timeout\":10,\"scheduling\":{\"startTime\":\"03:00\",\"type\":\"daily\"},\"excludes\":[{\"type\":\"REGEX\",\"pattern\":\".*\\\\.pdf\"}]}",
+        "{\"enabled\":true,\"parallel\":3,\"timeout\":10,\"excludes\":[{\"type\":\"REGEX\",\"pattern\":\".*\\\\.pdf\"}]}",
         json,
         "Unexpected JSON output");
   }
