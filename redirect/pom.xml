@@ -10,7 +10,7 @@
 
 	<artifactId>ies-publisher-core-redirect</artifactId>
 	<name>IES Publisher Redirect</name>
-	<description>Redirect database: rules and groups that map request paths to articles or URLs</description>
+	<description>Redirect database: rules and groups that map request paths to entries or URLs</description>
 
 	<dependencies>
 

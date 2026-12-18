@@ -27,14 +27,14 @@ class RedirectCsvTest {
   }
 
   @Test
-  void testFormatWritesArticleTargetStatusGroupAndTimeInBerlin() {
+  void testFormatWritesEntryTargetStatusGroupAndTimeInBerlin() {
     RedirectRule rule =
         RedirectRule.builder()
             .id("1")
             .groupId("g1")
             .siteId("1")
             .source("/old")
-            .target(RedirectTarget.article("42"))
+            .target(RedirectTarget.entry("42"))
             .status(RedirectStatus.FOUND)
             .validFrom(Instant.parse("2026-12-04T09:00:00Z"))
             .build();
@@ -81,7 +81,7 @@ class RedirectCsvTest {
         RedirectRule.builder()
             .siteId("1")
             .source("/a")
-            .target(RedirectTarget.article("42"))
+            .target(RedirectTarget.entry("42"))
             .status(RedirectStatus.FOUND)
             .validUntil(Instant.parse("2026-12-04T09:00:30Z"))
             .build();
@@ -98,7 +98,7 @@ class RedirectCsvTest {
             .groupId("g1")
             .siteId("1")
             .source("/a")
-            .target(RedirectTarget.article("42"))
+            .target(RedirectTarget.entry("42"))
             .build();
 
     assertThat(RedirectCsv.format(List.of(rule), Map.of("g1", "=HYPERLINK(1)")))
@@ -211,19 +211,19 @@ class RedirectCsvTest {
   }
 
   @Test
-  void testToRuleTreatsDigitsAsArticle() {
+  void testToRuleTreatsDigitsAsEntry() {
     RedirectRule rule = RedirectCsv.toRule(onlyRecord(HEADER + "/a;42\r\n"), "1", Map.of());
 
-    assertThat(rule.target()).as("target").isEqualTo(RedirectTarget.article("42"));
+    assertThat(rule.target()).as("target").isEqualTo(RedirectTarget.entry("42"));
   }
 
   @Test
-  void testFormatWritesQueryStringOfArticle() {
+  void testFormatWritesQueryStringOfEntry() {
     RedirectRule rule =
         RedirectRule.builder()
             .siteId("1")
             .source("/short")
-            .target(RedirectTarget.article("42", "tab=2&lang=de"))
+            .target(RedirectTarget.entry("42", "tab=2&lang=de"))
             .status(RedirectStatus.ALIAS)
             .build();
 
@@ -238,7 +238,7 @@ class RedirectCsvTest {
         RedirectRule.builder()
             .siteId("1")
             .source("/short")
-            .target(RedirectTarget.article("42", "a=1;b=2"))
+            .target(RedirectTarget.entry("42", "a=1;b=2"))
             .build();
 
     RedirectCsv.Row record = onlyRecord(RedirectCsv.format(List.of(rule), Map.of()));
@@ -254,7 +254,7 @@ class RedirectCsvTest {
         RedirectCsv.toRule(
             onlyRecord("source;target;queryString\r\n/a;42;?x=1\r\n"), "1", Map.of());
 
-    assertThat(rule.target()).as("target").isEqualTo(RedirectTarget.article("42", "x=1"));
+    assertThat(rule.target()).as("target").isEqualTo(RedirectTarget.entry("42", "x=1"));
   }
 
   @Test

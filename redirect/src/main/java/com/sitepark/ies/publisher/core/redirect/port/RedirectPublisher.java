@@ -6,7 +6,7 @@ public interface RedirectPublisher {
 
   /**
    * Publishes the rule file of a site again, so that it reflects the current rules. The publication
-   * runs asynchronously; a site without a carrier article is left alone.
+   * runs asynchronously; a site without a carrier entry is left alone.
    *
    * @param siteId the object identifier of the site or microsite
    */

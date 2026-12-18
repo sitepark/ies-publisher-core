@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A redirect rule: requests for a source path of a site are answered with a redirect to a target
- * article or URL.
+ * entry or URL.
  *
  * @param id the identifier assigned by the repository; {@code null} if not persisted yet
  * @param groupId the identifier of the group the rule belongs to, or {@code null}
@@ -20,7 +20,7 @@ import org.jspecify.annotations.Nullable;
  * @param normalizedSource the source as compared with request paths; always derived from {@code
  *     source}, see {@link #normalizeSource(String)}
  * @param matchType whether the source must equal or only start the request path
- * @param target the article or URL to redirect to
+ * @param target the entry or URL to redirect to
  * @param status how requests are answered
  * @param validFrom the start of the validity, or {@code null} if valid from the beginning
  * @param validUntil the end of the validity (exclusive), or {@code null} if unlimited
@@ -56,7 +56,7 @@ public record RedirectRule(
    *
    * @throws InvalidRedirectRuleException if a required value is missing, the source is too long,
    *     the validity is inverted, a time limit is set for a status other than 302 and 307, or an
-   *     alias points to a URL instead of an article
+   *     alias points to a URL instead of an entry
    */
   public RedirectRule {
     require(siteId, "Site ID");
@@ -76,7 +76,7 @@ public record RedirectRule(
       throw new InvalidRedirectRuleException("Only 302 and 307 redirects can be limited in time");
     }
     if (status == RedirectStatus.ALIAS && target.url() != null) {
-      throw new InvalidRedirectRuleException("An alias must point to an article, not to a URL");
+      throw new InvalidRedirectRuleException("An alias must point to an entry, not to a URL");
     }
   }
 
@@ -261,7 +261,7 @@ public record RedirectRule(
     /**
      * Sets the target.
      *
-     * @param target the article or URL to redirect to
+     * @param target the entry or URL to redirect to
      * @return this builder
      */
     public Builder target(RedirectTarget target) {

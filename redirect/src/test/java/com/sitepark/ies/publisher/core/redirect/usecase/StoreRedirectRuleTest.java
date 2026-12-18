@@ -60,7 +60,7 @@ class StoreRedirectRuleTest {
     return RedirectRule.builder()
         .siteId("1")
         .source("/old")
-        .target(RedirectTarget.article("42"))
+        .target(RedirectTarget.entry("42"))
         .status(RedirectStatus.MOVED_PERMANENTLY);
   }
 

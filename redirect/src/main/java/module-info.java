@@ -2,7 +2,7 @@ import org.jspecify.annotations.NullMarked;
 
 /**
  * Core module for the redirect database: rules and groups that map request paths of a site to
- * articles or URLs.
+ * entries or URLs.
  */
 @NullMarked
 module com.sitepark.ies.publisher.core.redirect {

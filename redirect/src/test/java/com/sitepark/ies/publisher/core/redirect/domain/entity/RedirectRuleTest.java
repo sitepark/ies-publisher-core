@@ -19,7 +19,7 @@ class RedirectRuleTest {
     return RedirectRule.builder()
         .siteId("1")
         .source("/Old")
-        .target(RedirectTarget.article("42"))
+        .target(RedirectTarget.entry("42"))
         .status(RedirectStatus.FOUND);
   }
 
@@ -82,9 +82,9 @@ class RedirectRuleTest {
   }
 
   @Test
-  void testAliasToArticleIsAccepted() {
+  void testAliasToEntryIsAccepted() {
     RedirectRule r = rule().status(RedirectStatus.ALIAS).build();
-    assertThat(r.target()).as("target").isEqualTo(RedirectTarget.article("42"));
+    assertThat(r.target()).as("target").isEqualTo(RedirectTarget.entry("42"));
   }
 
   @Test
