@@ -156,6 +156,17 @@ class EntryRedirectRulesTest {
   }
 
   @Test
+  void testCreateWithoutSiteChecksTheWriteRightFirst() {
+    when(this.siteRepository.findSiteOf(ENTRY)).thenReturn(Optional.empty());
+    when(this.entryAccess.isEntryWritable(ENTRY)).thenReturn(false);
+
+    assertThatThrownBy(() -> this.storeUseCase().create(ENTRY, "/kurz", RedirectStatus.ALIAS, null))
+        .as("no site, not writable")
+        .isInstanceOf(AccessDeniedException.class)
+        .hasMessage("Not allowed to change the entry");
+  }
+
+  @Test
   @SuppressWarnings("PMD.UnitTestContainsTooManyAsserts")
   void testCreateNeedsTheWriteRight() {
     when(this.entryAccess.isEntryWritable(ENTRY)).thenReturn(false);
@@ -231,6 +242,17 @@ class EntryRedirectRulesTest {
         .as("other entry")
         .isInstanceOf(RedirectNotFoundException.class);
     verify(this.ruleRepository, never()).remove(anyString());
+  }
+
+  @Test
+  void testDeleteOfAMissingRuleChecksTheWriteRightFirst() {
+    when(this.ruleRepository.get("7")).thenReturn(Optional.empty());
+    when(this.entryAccess.isEntryWritable(ENTRY)).thenReturn(false);
+
+    assertThatThrownBy(() -> this.deleteUseCase().delete(ENTRY, "7"))
+        .as("missing rule, not writable")
+        .isInstanceOf(AccessDeniedException.class)
+        .hasMessage("Not allowed to change the entry");
   }
 
   @Test

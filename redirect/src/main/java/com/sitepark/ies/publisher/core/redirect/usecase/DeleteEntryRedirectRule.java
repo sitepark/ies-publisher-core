@@ -48,8 +48,11 @@ public class DeleteEntryRedirectRule {
         this.ruleRepository
             .get(id)
             .filter(found -> entryId.equals(found.target().entryId()))
-            .orElseThrow(() -> new RedirectNotFoundException("Redirect rule " + id + " not found"));
-    this.rights.checkWrite(entryId, rule.siteId());
+            .orElse(null);
+    this.rights.checkWrite(entryId, rule == null ? null : rule.siteId());
+    if (rule == null) {
+      throw new RedirectNotFoundException("Redirect rule " + id + " not found");
+    }
     this.ruleRepository.remove(id);
     this.publisher.republish(rule.siteId());
   }

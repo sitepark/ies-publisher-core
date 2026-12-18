@@ -3,6 +3,7 @@ package com.sitepark.ies.publisher.core.redirect.usecase;
 import com.sitepark.ies.publisher.core.redirect.port.AccessControl;
 import com.sitepark.ies.publisher.core.redirect.port.EntryAccess;
 import com.sitepark.ies.sharedkernel.security.AccessDeniedException;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Who may manage the redirects of an entry: whoever may manage the redirects of the site, or
@@ -24,8 +25,16 @@ final class EntryRuleRights {
             && !this.entryAccess.isEntryLockedByOther(entryId));
   }
 
-  void checkWrite(String entryId, String siteId) {
-    if (this.accessControl.isAllowManageRedirects(siteId)) {
+  /**
+   * Checks the rights before anything else, so that nobody learns from the answer whether the
+   * entry lies in a site or a rule exists. Without a site only the rights on the entry count.
+   *
+   * @param entryId the entry
+   * @param siteId the site of the entry or the rule, or {@code null} if there is none
+   * @throws AccessDeniedException if the user may not change the entry or someone else locked it
+   */
+  void checkWrite(String entryId, @Nullable String siteId) {
+    if (siteId != null && this.accessControl.isAllowManageRedirects(siteId)) {
       return;
     }
     if (!this.entryAccess.isEntryWritable(entryId)) {
